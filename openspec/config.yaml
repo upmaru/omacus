@@ -1,0 +1,15 @@
+schema: spec-driven
+
+context: |
+  Omacus is a Linux client and headless gateway for ExOS, starting on Omarchy.
+  The product owns local authentication, service lifecycle and desktop integration.
+  Use opsmaru_gateway for signed requests. ExOS owns policy and execution.
+
+rules:
+  design:
+    - State trust boundaries, failure handling and compatibility assumptions.
+  specs:
+    - Include observable success and denial scenarios for each capability.
+  tasks:
+    - Number tasks with stable section.task identifiers.
+    - Separate fixture tests from live integration and release evidence.

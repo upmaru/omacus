@@ -1,5 +1,19 @@
 ## ADDED Requirements
 
+### Requirement: Independent desktop delivery
+
+Omacus SHALL package a verified x86-64 Linux client separately from its headless CLI and service and SHALL keep shell integration optional. The package manager SHALL own upgrades.
+
+#### Scenario: Incompatible desktop input
+
+- **WHEN** the desktop archive fails its pinned digest, target, resource or protocol checks
+- **THEN** packaging fails without replacing the last compatible package pair
+
+#### Scenario: Desktop removal
+
+- **WHEN** the owner removes only the desktop and shell components
+- **THEN** the service, pairing state, receipt history and CLI remain usable without a graphical session
+
 ### Requirement: Review before setup
 
 Omacus SHALL inspect the target without mutation, identify an existing isolated Incus installation and ExOS router, and require owner approval of exact setup changes on a supported x86-64 Omarchy host.
@@ -35,7 +49,7 @@ Only a trusted installer SHALL apply an approved plan. The gateway SHALL run unp
 
 ### Requirement: Recoverable lifecycle
 
-Setup, upgrades and removal SHALL preserve unrelated projects, pools, bridges, workspaces, credentials and journal history. Removal SHALL revoke installation trust and limit cleanup to owned service resources. Data deletion SHALL require separate consent.
+Setup, upgrades and removal SHALL preserve unrelated projects, pools, bridges, workspaces, credentials and journal history. Service removal SHALL revoke installation trust and limit cleanup to owned service resources. Data deletion SHALL require separate consent.
 
 #### Scenario: Upgrade fails
 

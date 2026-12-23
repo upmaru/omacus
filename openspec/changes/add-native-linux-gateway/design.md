@@ -4,13 +4,15 @@ The [ExOS Linux release](https://github.com/upmaru/exos/blob/6ae1ecec23dfaa3bd49
 
 ## Goals / Non-Goals
 
-Prove native operation with a single selected host, explicit pairing, unattended restart and a recoverable receipt. Use the Linux build of `upmaru/opsmaru-desktop` for the optional status window. Native operation shares the workstation kernel. Workloads requiring a distinct kernel need a future VM target. A host administrator can operate outside ExOS, so the UI claims evidence only for ExOS requests.
+Prove native operation on x86-64 and ARM64, each with a single selected host, explicit pairing, unattended restart and a recoverable receipt. Use the Linux build of `upmaru/opsmaru-desktop` for the optional status window. Native operation shares the workstation kernel. Workloads requiring a distinct kernel need a future VM target. A host administrator can operate outside ExOS, so the UI claims evidence only for ExOS requests.
 
 ## Decisions
 
 ### 1. Start with a reviewed local installation
 
 Check architecture, service manager, kernel, confinement, storage, networking, existing projects and router access without changing the host. Show affected paths, packages, accounts, units, trust changes and target. The privileged setup step rechecks the plan, applies only approved changes and records ownership. Automatic Incus initialization could replace a developer's networking. Stop with a prerequisite report if the host is unsuitable.
+
+Build the service and CLI for x86-64 and ARM64 from the same revision and release them together. Setup selects the build that matches the host and refuses any other. Pairing, permissions and receipts behave the same on both.
 
 ### 2. Keep the gateway alive independently
 
@@ -44,7 +46,7 @@ If the peer or protocol is incompatible, stop and explain the failure. When the 
 
 ### 6. Package for Omarchy without a shell dependency
 
-Omacus owns the Arch packages, dependencies, upgrades and rollback. The CLI and systemd gateway install and run without graphics libraries or a desktop session. An optional desktop package consumes a versioned x86-64 Linux archive with its resources. Record the reviewed SHA-256, upstream revision, target, required libraries and supported owner protocol. Check the digest before extraction and reject missing resources, target mismatches or incompatible versions before publishing. Test the exact package pair. Update through the distribution package manager and preserve a compatible rollback pair.
+Omacus owns the Arch packages, dependencies, upgrades and rollback. The CLI and systemd gateway install and run without graphics libraries or a desktop session. An optional desktop package consumes versioned x86-64 and ARM64 Linux archives with their resources. Build a package for each architecture from its own archive. For each archive, record the reviewed SHA-256, upstream revision, target, required libraries and supported owner protocol. Check the digest before extraction and reject missing resources, target mismatches or incompatible versions before publishing. Test the exact package pair. Update through the distribution package manager and preserve a compatible rollback pair.
 
 Use native Wayland for the workspace. An embedded browser is unnecessary. An optional Quickshell plugin and Hyprland shortcut can open the trusted window. Expose only minimal status in the shell. Never place credentials, approvals or private task details there. The desktop can map the Omarchy palette to accessible theme colors and fall back to its own theme. Test without the plugin or a custom theme. Closing or uninstalling the desktop leaves the service, grants and running work intact.
 
@@ -54,4 +56,4 @@ A local process may replace a socket or present stale credentials. Fail closed a
 
 ## Migration Plan
 
-Test on an isolated x86-64 Omarchy host with no central account. Record package versions, target identity and redacted evidence. Disable the service on failed setup, undo owned changes and retain recovery data. Restore a compatible previous release on upgrade failure. Uninstall revokes service trust and removes owned units while retaining user data and keys for explicit disposal. Qualify any later distribution, architecture, workspace access or VM mode separately.
+Test on isolated x86-64 and ARM64 Omarchy hosts with no central account. Evidence from one architecture does not qualify the other. Record the architecture, package versions, target identity and redacted evidence. Disable the service on failed setup, undo owned changes and retain recovery data. Restore a compatible previous release on upgrade failure. Uninstall revokes service trust and removes owned units while retaining user data and keys for explicit disposal. Qualify any later distribution, further architecture, workspace access or VM mode separately.

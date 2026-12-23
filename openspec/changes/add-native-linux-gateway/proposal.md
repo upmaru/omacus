@@ -4,11 +4,11 @@ An Omarchy user should be able to connect a coding agent to ExOS on the workstat
 
 ## What Changes
 
-- Start with an isolated x86-64 Omarchy host with an existing Incus installation and a native ExOS router. Require a reviewed setup plan.
+- Support x86-64 and ARM64 from the first release. Start on each with an isolated Omarchy host with an existing Incus installation and a native ExOS router. Require a reviewed setup plan.
 - Run an unprivileged systemd gateway independent of the desktop. Give the owner CLI and optional desktop a separate control path from agent MCP.
 - Package a pinned Linux build of `upmaru/opsmaru-desktop` as Omacus. The shared Rust and GPUI Kit application supplies the workspace. This change exposes local status only. Keep Quickshell and Hyprland integration optional.
 - Use [Opsmaru Gateway](https://github.com/upmaru/opsmaru-gateway) for signed discovery, one registered read and receipt recovery over a private Unix socket.
-- Test restart, revocation, rollback and removal. Defer provisioning Incus, workspace mounts, command execution, VM and remote targets.
+- Test restart, revocation, rollback and removal on both architectures. Defer provisioning Incus, workspace mounts, command execution, VM and remote targets.
 
 ## Capabilities
 

@@ -1,6 +1,6 @@
 # Omacus
 
-A proposed Linux desktop app, CLI and headless gateway for working with [ExOS](https://github.com/upmaru/exos). The first target is a native x86-64 Omarchy workstation.
+A proposed Linux desktop app, CLI and headless gateway for working with [ExOS](https://github.com/upmaru/exos). The first release targets native Omarchy workstations on both x86-64 and ARM64.
 
 The first goal is to pair a client and complete one signed read over a protected local socket using [Opsmaru Gateway](https://github.com/upmaru/opsmaru-gateway). The service should keep running when the desktop closes.
 

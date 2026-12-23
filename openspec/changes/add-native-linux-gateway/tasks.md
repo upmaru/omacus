@@ -1,15 +1,17 @@
 ## 1. Plan and provision the host
 
-- [ ] 1.1 Document the isolated x86-64 Omarchy baseline and build a read-only preflight. Compare before and after snapshots for supported and missing prerequisites.
+- [ ] 1.1 Document the isolated x86-64 and ARM64 Omarchy baselines and build a read-only preflight. Compare before and after snapshots for supported and missing prerequisites.
 - [ ] 1.2 Render an owner-reviewed setup plan with resource ownership and revalidation. Test cancellation and stale target rejection with zero mutations.
 - [ ] 1.3 Provision the approved service identity, protected directories and systemd unit. Inject failure at each step and verify owned changes unwind without disturbing unrelated infrastructure.
 - [ ] 1.4 Provision an installation key and document public trust setup and separate grants. Test service-only key access, restart and denial without grants.
+- [ ] 1.5 Define separate Arch desktop and optional shell packages for x86-64 and ARM64. Check each pinned archive digest, resources, target, runtime libraries and owner contract. Exercise rejection cases and prove a headless install pulls no desktop dependencies.
+- [ ] 1.6 Build the service and CLI for x86-64 and ARM64 from one revision. Run the automated tests on both and verify setup refuses a build for the wrong architecture before changing the host.
 
 ## 2. Separate owner and agent access
 
 - [ ] 2.1 Implement the owner CLI for target inspection, pairing, revocation and health. Verify peer checks and denial of owner operations to agent credentials.
 - [ ] 2.2 Add single-use pairing and scoped client records. Test expiration, replay, revocation and two-client isolation with a fixture adapter.
-- [ ] 2.3 Add the optional desktop status view through owner controls. Close it mid-request and verify the service and CLI remain available without a desktop or central session.
+- [ ] 2.3 Qualify the pinned `upmaru/opsmaru-desktop` status client against owner socket fixtures. Test wrong peer, version mismatch, stale replies and disconnection. Close the view mid-request and verify service and CLI continuity without a central session.
 
 ## 3. Connect the native gateway
 
@@ -19,6 +21,10 @@
 
 ## 4. Qualify on Omarchy
 
-- [ ] 4.1 On an isolated physical host, record exact versions and demonstrate pairing and one signed read against a registered ExOS handler with no central connection.
+Complete each task on x86-64 and on ARM64, and record the evidence separately.
+
+- [ ] 4.1 On an isolated physical host of each architecture, record exact versions and demonstrate pairing and one signed read against a registered ExOS handler with no central connection.
 - [ ] 4.2 Disconnect, reconnect and check the original stage without output replay. Revoke client and signing key independently and verify no further handler calls.
 - [ ] 4.3 Repeat after reboot and a distribution update. Exercise compatible rollback and uninstall, recording trust removal and preservation of unrelated projects, credentials and journal history.
+- [ ] 4.4 Record the desktop and service versions on x86-64 and ARM64 Omarchy. Exercise native Wayland without XWayland, keyboard navigation, Orca and theme fallback. Repeat with optional shell integration. Remove the desktop during a read and verify CLI recovery and unchanged service trust.
+- [ ] 4.5 Test package manager upgrade and rollback of a compatible pair and refusal of an incompatible combination. Keep package evidence separate from publishing a release.

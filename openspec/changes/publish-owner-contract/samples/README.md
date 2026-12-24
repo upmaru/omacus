@@ -30,15 +30,15 @@ Before it closes a connection it will not serve, the service sends an error. The
 
 ## Conversations
 
-Each line of these files is one step. `from` and `message` are something one side sends. `wait_seconds` is time passing. `closes` names the side that closes the connection. `client` is what the client reports from then on.
+Each file is one connection. Each line is one step. `from` and `message` are something one side sends. `wait_seconds` is time passing. `closes` names the side that closes the connection. `client` is what the client reports from then on.
 
 | File | Shows |
 | --- | --- |
 | [status.jsonl](status.jsonl) | Starting, ready, a repeated status, then a lost and recovered router |
-| [target-changed.jsonl](target-changed.jsonl) | The service moves to another target |
+| [target-changed.jsonl](target-changed.jsonl) | The service moves to another target. The client clears the old one, closes, and shows the new one only after a new connection |
 | [silent.jsonl](silent.jsonl) | The service freezes with its socket open |
 | [refused.jsonl](refused.jsonl) | An account that is not the owner |
-| [unsupported.jsonl](unsupported.jsonl) | A service with a newer protocol |
+| [unsupported.jsonl](unsupported.jsonl) | A service with a newer protocol, whose greeting has none of the other version 1 fields |
 | [bad-request.jsonl](bad-request.jsonl) | A request that version 1 does not have |
 
 ## Single lines

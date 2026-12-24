@@ -44,7 +44,12 @@ The service SHALL accept only connections whose user ID, as reported by Linux, e
 
 ### Requirement: One protocol version
 
-The first message to an accepted owner SHALL be `hello` with the single `protocol` version the service speaks, as an integer from 1 to 65535, its `service_version` and its `capabilities`. In version 1, `capabilities` SHALL include `status`. A client that does not support the version SHALL close without sending a request.
+The first message to an accepted owner SHALL be `hello` with the single `protocol` version the service speaks, as an integer from 1 to 65535. A client SHALL check `protocol` before any other field. If it does not support the version, it SHALL close without sending a request.
+
+In version 1, `hello` SHALL also have both of these fields:
+
+- `service_version`, a string of 1 to 64 printable ASCII characters.
+- `capabilities`, an array of strings that includes `status`.
 
 The line format, the `type` and `protocol` fields of `hello`, and the `refused` error SHALL stay the same in every version. Within a version, only new fields and capabilities SHALL be added. The messages of a new capability SHALL go only to a client that requests it.
 
@@ -56,7 +61,7 @@ The line format, the `type` and `protocol` fields of `hello`, and the `refused` 
 #### Scenario: Unsupported version
 
 - **WHEN** `hello` names a version the client does not support
-- **THEN** the client closes, reports the incompatibility and shows no target or health
+- **THEN** the client closes, reports the incompatibility and shows no target or health, whatever other fields `hello` has
 
 #### Scenario: Added field
 
@@ -65,7 +70,9 @@ The line format, the `type` and `protocol` fields of `hello`, and the `refused` 
 
 ### Requirement: Bounded messages
 
-Each message SHALL be one JSON object in UTF-8 on one line, ending in a line feed and at most 4,096 bytes long including it. A client SHALL send exactly one request, within 10 seconds of `hello`. The `status` capability has one request, `watch`. The service SHALL answer a request it does not list a capability for, or any further input, with the `bad_request` error and close. It SHALL serve at most 16 connections at once and keep at most one unsent status for each. It SHALL close a connection that reads nothing for 30 seconds.
+Each message SHALL be one JSON object in UTF-8 on one line, ending in a line feed and at most 4,096 bytes long including it. A client SHALL send exactly one request. The `status` capability has one request, `watch`. The service SHALL answer a request it does not list a capability for, or any further input, with the `bad_request` error and close. It SHALL serve at most 16 connections at once and keep at most one unsent status for each.
+
+The service SHALL close a connection in two cases of delay: when no complete request arrives within 10 seconds of `hello`, and when a message it is sending makes no progress for 30 seconds because the client does not read. It MUST NOT close a connection because the client sends nothing after `watch`.
 
 A client SHALL close and report an unreadable reply when a message is too long, is not a JSON object, lacks a required field, arrives out of order, or has an unknown type, error code or value.
 
@@ -84,11 +91,23 @@ A client SHALL close and report an unreadable reply when a message is too long, 
 - **WHEN** a client reads more slowly than the status changes
 - **THEN** it receives the latest status next, and other clients are not delayed
 
+#### Scenario: Quiet watcher
+
+- **WHEN** a client sends nothing after `watch` but keeps reading
+- **THEN** the service keeps the connection open and continues to send status
+
+#### Scenario: Stalled client
+
+- **WHEN** a client sends no request for 10 seconds after `hello`, or stops reading for 30 seconds while a message is waiting
+- **THEN** the service closes that connection
+
 ### Requirement: Target and health
 
 After `watch`, the service SHALL send the current `status` at once and another after every change. `target` SHALL be the selected ExOS host ID, 1 to 128 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. `health` SHALL be `starting`, `ready` or `failed`.
 
 The service SHALL report `ready` only if the pinned ExOS router socket passed its path and peer checks and accepted a connection within the last 30 seconds. A check that takes longer than 5 seconds SHALL count as failed.
+
+One connection SHALL show at most one target. When a status names another target, the client SHALL clear everything about the old one, close the connection and connect again after 1 second. It SHALL show the new target only after the new connection passes every check.
 
 #### Scenario: Router available
 
@@ -107,8 +126,8 @@ The service SHALL report `ready` only if the pinned ExOS router socket passed it
 
 #### Scenario: Target changed
 
-- **WHEN** a status names another target than the previous one
-- **THEN** the client clears everything about the old target before it shows the new one
+- **WHEN** a status names another target than the previous one on the same connection
+- **THEN** the client clears the old target, closes, and shows the new target only once a new connection has passed every check
 
 ### Requirement: Detectable loss
 

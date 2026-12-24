@@ -78,7 +78,7 @@ The service speaks exactly one protocol version and names it in `hello`. The cli
 
 ### 5. Silence means the service is gone
 
-The service repeats the current status every 10 seconds. A client that hears nothing for 30 seconds closes the connection and marks what it shows as stale. This catches a frozen process that still holds its socket. Repeating the status avoids a separate heartbeat message.
+The service repeats the current status every 10 seconds. A client that hears nothing for 30 seconds closes the connection and marks what it shows as stale. This catches a frozen process that still holds its socket. The client itself stays silent after `watch`, so the service only gives up on it when a message cannot be delivered for 30 seconds. Repeating the status avoids a separate heartbeat message.
 
 A client also watches `/run` and `/run/omacus`, so it reconnects as soon as the socket appears or is replaced.
 
@@ -93,9 +93,9 @@ A client also watches `/run` and `/run/omacus`, so it reconnects as soon as the 
 | Unsupported protocol | Update Omacus | When the socket changes |
 | Unreadable message | The reply does not follow the contract | When the socket changes |
 | Connection closed, or 30 seconds of silence | Connection lost, with the last status marked stale | After 1 second, doubling up to 30 |
-| Another target | Clear the old target first, then connect again | After 1 second |
+| Another target | Nothing about either target until a new connection passes every check | After 1 second |
 
-These match the states the desktop adapter already has. The desktop currently shows every missing socket as **Setup required**. Checking for the account lets it tell a stopped service from a missing installation. If removal leaves the account behind, a client reports that the service is not running.
+A changed target closes the connection so that a client never shows a target it has not verified from the start. The desktop adapter already works this way, and has the other states too. The desktop currently shows every missing socket as **Setup required**. Checking for the account lets it tell a stopped service from a missing installation. If removal leaves the account behind, a client reports that the service is not running.
 
 ## Risks / Trade-offs
 

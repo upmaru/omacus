@@ -1,0 +1,3 @@
+{"from":"service","message":{"type":"error","code":"refused"}}
+{"closes":"service"}
+{"client":"refused"}

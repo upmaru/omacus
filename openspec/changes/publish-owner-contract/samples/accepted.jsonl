@@ -1,0 +1,7 @@
+{"expects":"hello","why":"Current greeting","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1.0\",\"capabilities\":[\"status\"]}"}
+{"expects":"hello","why":"Unknown field","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1.0\",\"capabilities\":[\"status\"],\"example\":true}"}
+{"expects":"hello","why":"Unknown capability","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1.0\",\"capabilities\":[\"status\",\"example\"]}"}
+{"expects":"status","why":"Spaces and another field order","line":"{ \"health\": \"ready\", \"target\": \"exos-example-1\", \"type\": \"status\" }"}
+{"expects":"status","why":"Unknown field","line":"{\"type\":\"status\",\"target\":\"exos-example-1\",\"health\":\"failed\",\"example\":\"value\"}"}
+{"expects":"status","why":"Every kind of character a target may have","line":"{\"type\":\"status\",\"target\":\"Exos_example:1.a-b\",\"health\":\"starting\"}"}
+{"expects":"status","why":"Longest target","line":"{\"type\":\"status\",\"target\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"health\":\"ready\"}"}

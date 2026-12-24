@@ -1,0 +1,7 @@
+{"from":"service","message":{"type":"hello","protocol":1,"service_version":"0.1.0","capabilities":["status"]}}
+{"from":"client","message":{"type":"watch"}}
+{"from":"service","message":{"type":"status","target":"exos-example-1","health":"ready"}}
+{"client":"current"}
+{"from":"service","message":{"type":"status","target":"exos-example-2","health":"starting"}}
+{"client":"cleared"}
+{"closes":"client"}

@@ -18,9 +18,6 @@ if [ "${1:-}" != inside ]; then
   exit
 fi
 . /test/support/host.sh
-# Many of these run at once.
-export ERL_FLAGS="+S 2"
-
 # The computer, with things that are none of Omacus's business.
 omarchy
 incus
@@ -40,6 +37,8 @@ case "$PART" in [13579]* | cases) echo 'USERGROUPS_ENAB yes' >/etc/login.defs ;;
 
 # The package, and commands of its own so that some can be replaced.
 cp -r /opt/omacusd /usr/lib/omacus
+# Many of these run at once.
+echo "+S 2" | tee -a /usr/lib/omacus/releases/*/vm.args >/dev/null
 mkdir /var/lib/pacman/local/omacus-0.1.0_dev-1
 mkdir /usr/links
 find /host/bin -mindepth 1 -maxdepth 1 -printf '%p\0' | xargs -0 ln -s -t /usr/links
@@ -479,7 +478,13 @@ answer "yes\n" --first sh -c "'$command' setup undo >/tmp/second 2>&1; echo \$? 
 same "two at once"
 pass "only one setup runs at a time"
 
-expect "a setup" 0 "Omacus is set up, and its service runs" answer "apply $id\n" -- "$command" setup apply $plan
+# From a directory where somebody has put code of the same name. The plan is there too.
+/usr/lib/omacus/bin/omacusd eval 'Code.eval_file("/test/support/stand_ins.exs")' /tmp/planted /usr/lib/omacus/lib/*/ebin
+cp $plan "/tmp/planted/my plan.json"
+cd /tmp/planted
+expect "a setup" 0 "Omacus is set up, and its service runs" answer "apply $id\n" -- "$command" setup apply "./my plan.json"
+cd /
+[[ "$out$(cat /tmp/service.log)" != *PLANTED* ]] || fail "a setup ran somebody else's code"
 for _ in $(seq 100); do [ -e /run/omacus/installation-key.json ] && break; sleep 0.1; done
 expect "the key" 0 '"domain":"example.internal"' as 998 "$command" key --json
 owner=$(grep '^omacus:' /etc/passwd | cut -d: -f3)

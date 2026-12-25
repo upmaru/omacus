@@ -619,7 +619,8 @@ defmodule Omacus.Setup.Plan do
     Type=exec
     User=#{Install.account()}
     Group=#{Install.account()}
-    #{group}ExecStart=#{Install.program()}/bin/omacusd start
+    #{group}WorkingDirectory=/
+    ExecStart=#{Install.program()}/bin/omacusd start
     Restart=on-failure
     RestartSec=1
     RuntimeDirectory=#{Path.basename(Install.runtime())}

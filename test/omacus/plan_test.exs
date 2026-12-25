@@ -74,6 +74,7 @@ defmodule Omacus.PlanTest do
     assert unit =~ "User=#{Install.account()}\n"
     assert "/run/" <> name = Install.runtime()
     assert unit =~ "RuntimeDirectory=#{name}\n"
+    assert unit =~ "\nWorkingDirectory=/\n"
     assert unit =~ "\nLimitCORE=0\n"
     assert unit =~ "ExecStart=#{Install.program()}/bin/omacusd start\n"
     refute unit =~ "SupplementaryGroups"

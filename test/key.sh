@@ -32,9 +32,12 @@ config() { # more JSON
 finished() { # state
   echo "{\"version\":1,\"run\":\"$(printf '0%.0s' {1..32})\",\"mark\":\"\",\"state\":\"$1\",\"entries\":[]}" >$record
 }
-# The service's directory is one it can write to, where a crash dump would appear.
+# Whoever starts it asks for a crash dump, in a place where the service can write, and
+# for another way to load code. Neither may have an effect.
+dump=/run/omacus/erl_crash.dump
+asks=(ERL_CRASH_DUMP=$dump ERL_CRASH_DUMP_BYTES=1000000000 RELEASE_MODE=embedded)
 start() { # release
-  (cd /run/omacus && as $service "${1:-$release}/bin/omacusd" start >>$log 2>&1) &
+  as $service env "${asks[@]}" "${1:-$release}/bin/omacusd" start >>$log 2>&1 &
   for _ in $(seq 100); do [ -S /run/omacus/owner.sock ] && return; sleep 0.1; done
   cat $log >&2
   fail "the service does not start"
@@ -122,17 +125,24 @@ pass "the key survives a restart and a kill"
 # This signal makes Erlang write a crash dump. The same release without its setting shows
 # that there would be one.
 stop USR1
-[ ! -e /run/omacus/erl_crash.dump ] || fail "a crash dump"
+[ ! -e $dump ] || fail "a crash dump"
 cp -r $release /opt/dumping
 sed -i /ERL_CRASH_DUMP/d /opt/dumping/releases/*/env.sh
 start /opt/dumping
 stop USR1
-[ -s /run/omacus/erl_crash.dump ] || fail "this crash leaves no dump anywhere, so it shows nothing"
-rm -r /run/omacus/erl_crash.dump /opt/dumping
+[ -s $dump ] || fail "this crash leaves no dump anywhere, so it shows nothing"
+rm $dump
+# The same for what `omacus` runs.
+for from in $release /opt/dumping; do
+  as $service env "${asks[@]}" $from/bin/omacusd eval ':erlang.halt(~c"a crash")' >/dev/null 2>&1 || true
+  if [ $from = $release ]; then [ ! -e $dump ] || fail "a crash dump of a command"; fi
+done
+[ -s $dump ] || fail "this command leaves no dump anywhere, so it shows nothing"
+rm -r $dump /opt/dumping
 start
 published "a crash"
 [ "$(detail)" = "$before" ] || fail "a crash changed the key"
-pass "a crash leaves no dump"
+pass "a crash of the service or a command leaves no dump, even if the caller asks for one"
 
 # Root reads every place, while the service runs.
 python3 -I /test/support/leaks.py $key/private.der /etc /run /tmp /var/lib || fail "the private part is elsewhere"

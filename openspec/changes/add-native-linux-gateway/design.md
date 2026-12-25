@@ -53,7 +53,7 @@ Use native Wayland for the workspace. An embedded browser is unnecessary. An opt
 
 ### 7. Pair an agent as root
 
-**Two parts are open until the user decides: that pairing needs `sudo`, and how long a credential lives.** Both are written here as recommended.
+**Two parts are open until the maintainer decides: that pairing needs `sudo`, and how long a credential lives.** Both are written here as recommended.
 
 An agent usually runs under the owner's account, and Linux cannot tell the two apart. So the service cannot take a request from that account as the owner's decision, and a question in the terminal proves nothing, because the agent could answer it.
 
@@ -122,7 +122,17 @@ One file, `/var/lib/omacus/clients.json`, with mode 0600. Each change replaces i
 
 - **The principal is random**, such as `client-` and 16 hex digits. ExOS gives grants and receipts to a principal. If it were the name, a new client with an old name would get the old one's. A removed client stays in the file without its hash, so its principal is never given out again.
 - **Last used is exact to the hour.** The service writes it at the first call in each hour, so at most once an hour for each client. If that write fails, the call goes on and the log says so.
-- **A damaged file is not replaced.** No client is let in and none can be added, while status goes on. The log and `omacus client list` name the file.
+- **A damaged file is not replaced.** No client is let in and none can be added, while status goes on. The log and `omacus client list` name the file and the way out below.
+
+##### Getting out of a damaged file
+
+Root decides this, because it **ends the access of every client**:
+
+1. Stop the service, move the file out of `/var/lib/omacus`, and start the service. Without a file there are no clients.
+2. Remove the grants in ExOS for every principal of this gateway. All of their clients are gone, also those that nobody can read in the file any more.
+3. Pair each agent again. It gets a new principal, which then needs its own grants.
+
+Do not put an old copy of the file back. Clients that were removed since would work again. A principal that was lost with the file is still never given out again, because each one is random and none is made from a name or a count.
 
 #### What a client may do
 

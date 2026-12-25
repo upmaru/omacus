@@ -140,6 +140,11 @@ A client SHALL have only the scopes `executions.read` and `executions.submit` an
 - **WHEN** the file with the clients cannot be read as the service wrote it, or others can read or change it
 - **THEN** no client is let in and none can be added or removed, the file is not replaced, the list names it and status goes on
 
+#### Scenario: Recovery from a damaged file
+
+- **WHEN** root stops the service, moves the damaged file away and starts the service
+- **THEN** every earlier credential is refused, clients can be added again, and none gets a principal that an earlier one had
+
 ### Requirement: Removal of a client
 
 Removing a client SHALL be on the disk before the service closes its connections and answers. After that the service SHALL refuse its credential, sign nothing for it and withhold results that arrive later.

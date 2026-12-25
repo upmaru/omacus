@@ -1,5 +1,6 @@
 """Builds the packages from the release and an invented desktop, and checks that every
 wrong input is refused without touching the last packages. No real desktop is involved.
+It runs for the architecture of this computer.
 
     MIX_ENV=prod mix release && python3 -B test/packages.py
 
@@ -23,6 +24,9 @@ REPO = Path(__file__).resolve().parent.parent
 WORK = REPO / "_build/packages"
 RELEASE = REPO / "_build/prod/rel/omacusd"
 ARCH = platform.machine()
+OTHER = {"x86_64": "aarch64", "aarch64": "x86_64"}[ARCH]
+# The number of each in the header of a program.
+MACHINES = {"x86_64": 62, "aarch64": 183}
 passed = 0
 
 
@@ -126,6 +130,11 @@ LIBRARIES = ["libc.so.6", "libfontconfig.so.1", "libvulkan.so.1", "libwayland-cl
 LINKED = ("libfontconfig.so.1", "libxkbcommon.so.0")
 
 
+def write_pin(copy, arch, pin):
+    (copy / "omacus-desktop/pins").mkdir(exist_ok=True)
+    (copy / f"omacus-desktop/pins/{arch}.json").write_text(json.dumps(pin))
+
+
 class Desktop:
     """An invented archive with its manifest and pin. `write` gives both the right digests."""
 
@@ -136,11 +145,11 @@ class Desktop:
             self.binary += content
         self.archive = tar([(entry(), self.binary)])
         self.manifest = {
-            "schema": 1, "version": "0.0.1", "revision": "0" * 40, "target": "x86_64-unknown-linux-gnu",
+            "schema": 1, "version": "0.0.1", "revision": "0" * 40, "target": f"{ARCH}-unknown-linux-gnu",
             "minimum_platform": "Ubuntu 24.04 / glibc 2.39, Wayland, Vulkan", "libraries": list(LIBRARIES),
             "protocols": {"omacus-owner": {"min": 1, "max": 1}}, "resources": resources,
             "executable_size": len(self.binary)}
-        self.pin = {"version": "0.0.1", "revision": "0" * 40, "target": "x86_64-unknown-linux-gnu",
+        self.pin = {"version": "0.0.1", "revision": "0" * 40, "target": f"{ARCH}-unknown-linux-gnu",
                     "protocol": "omacus-owner-v1", "libraries": list(LIBRARIES), "resources": list(FILES)}
 
     def write(self, copy, digests=True):
@@ -150,14 +159,14 @@ class Desktop:
             self.pin["manifest_sha256"] = sha(json.dumps(self.manifest).encode())
         files[0].write_bytes(self.archive)
         files[1].write_text(json.dumps(self.manifest))
-        (copy / "omacus-desktop/pin.json").write_text(json.dumps(self.pin))
+        write_pin(copy, ARCH, self.pin)
         return files
 
 
 if WORK.exists():
     shutil.rmtree(WORK)
 WORK.mkdir(parents=True)
-assert not (REPO / "packaging/omacus-desktop/pin.json").exists(), "a pin needs its own review and test"
+assert not (REPO / "packaging/omacus-desktop/pins").exists(), "a pin needs its own review and test"
 
 # A release of another version, so that nothing here is refused for being there already.
 small = WORK / "release"
@@ -171,155 +180,167 @@ for name in ("omacus", "omacusd"):
 
 real = definitions("real")
 result = build(real, WORK / "none", RELEASE, "/dev/null", "/dev/null")
-assert result.returncode == 1 and "no desktop build has been reviewed yet" in result.stderr, result
+unreviewed = f"no desktop build for {ARCH} has been reviewed yet"
+assert result.returncode == 1 and unreviewed in result.stderr, result
 assert not list((WORK / "none").rglob("*.zst"))
 ok("without a reviewed pin there is no desktop package")
 
-if ARCH == "x86_64":
-    binary = program(WORK / "bin/desktop", *LINKED)
+binary = program(WORK / "bin/desktop", *LINKED)
 
-    def invented():
-        return Desktop(binary)
+def invented():
+    return Desktop(binary)
 
-    good = invented().write(real)
-    result = build(real, WORK / "good", RELEASE, *good)
-    assert result.returncode == 0, result.stderr
-    current = WORK / "good/x86_64/current"
-    names = sorted(path.name.rsplit("-", 3)[0] for path in current.iterdir())
-    assert names == ["omacus", "omacus-desktop", "omacus-shell"], names
-    versions = {tuple(path.name.rsplit("-", 3)[1:3]) for path in current.iterdir()}
-    assert len(versions) == 1, versions
-    app = next(current.glob("omacus-desktop-*"))
+good = invented().write(real)
+result = build(real, WORK / "good", RELEASE, *good)
+assert result.returncode == 0, result.stderr
+current = WORK / "good" / ARCH / "current"
+names = sorted(path.name.rsplit("-", 3)[0] for path in current.iterdir())
+assert names == ["omacus", "omacus-desktop", "omacus-shell"], names
+versions = {tuple(path.name.rsplit("-", 3)[1:3]) for path in current.iterdir()}
+assert len(versions) == 1, versions
+app = next(current.glob("omacus-desktop-*"))
 
-    def packaged(path):
-        return subprocess.run(["bsdtar", "-xOf", app, path], check=True, capture_output=True).stdout
+def packaged(path):
+    return subprocess.run(["bsdtar", "-xOf", app, path], check=True, capture_output=True).stdout
 
-    assert packaged("usr/bin/omacus-desktop") == invented().binary
-    assert packaged("usr/share/icons/hicolor/scalable/apps/com.upmaru.omacus.app.svg") == FILES["mark.svg"]
-    assert packaged("usr/share/omacus-desktop/pin.json") == (real / "omacus-desktop/pin.json").read_bytes()
-    ok("a good archive and the release become packages with one version, and the program is unchanged")
+assert packaged("usr/bin/omacus-desktop") == invented().binary
+assert packaged("usr/share/icons/hicolor/scalable/apps/com.upmaru.omacus.app.svg") == FILES["mark.svg"]
+assert packaged("usr/share/omacus-desktop/pin.json") == (real / f"omacus-desktop/pins/{ARCH}.json").read_bytes()
+ok("a good archive and the release become packages with one version, and the program is unchanged")
 
-    def bad(name, message, change, digests=True):
-        copy = WORK / "bad"
-        shutil.rmtree(copy, ignore_errors=True)
-        definitions("bad")
-        item = invented()
-        change(item)
-        refused(name, message, copy, small, *item.write(copy, digests))
+# `real` has no pin for the other architecture, and that did not matter. Now the reverse.
+copy = definitions("reverse")
+files = invented().write(copy)
+(copy / f"omacus-desktop/pins/{ARCH}.json").rename(copy / f"omacus-desktop/pins/{OTHER}.json")
+refused("only a pin for the other architecture", unreviewed, copy, small, *files)
+result = build(copy, WORK / "reverse-packages", small)
+assert result.returncode == 0, result.stderr
+write_pin(copy, ARCH, {"not": "valid"})
+result = build(copy, WORK / "invalid-packages", small)
+assert result.returncode == 0, result.stderr
+made = [sorted(path.name.rsplit("-", 3)[0] for path in (WORK / name / ARCH / "current").iterdir())
+        for name in ("reverse-packages", "invalid-packages")]
+assert made == [["omacus", "omacus-shell"]] * 2, made
+write_pin(real, OTHER, {"not": "valid"})
+result = build(real, WORK / "beside-packages", small, *invented().write(real))
+assert result.returncode == 0, result.stderr
+(real / f"omacus-desktop/pins/{OTHER}.json").unlink()
+ok("each architecture needs only its own pin, and none for the service and the widget")
 
-    def set_in(field, key, value):
-        return lambda item: getattr(item, field).__setitem__(key, value)
 
-    def both(key, value):
-        def change(item):
-            item.manifest[key] = item.pin[key] = value
-        return change
+def bad(name, message, change, digests=True):
+    copy = WORK / "bad"
+    shutil.rmtree(copy, ignore_errors=True)
+    definitions("bad")
+    item = invented()
+    change(item)
+    refused(name, message, copy, small, *item.write(copy, digests))
 
-    def with_archive(*entries):
-        def change(item):
-            item.archive = tar([(made, item.binary if data is None else data) for made, data in entries])
-        return change
+def set_in(field, key, value):
+    return lambda item: getattr(item, field).__setitem__(key, value)
 
-    def digest(field):
-        def change(item):
-            item.write(WORK / "bad")
-            if field == "archive":
-                item.archive = item.archive[:-1] + b"x"
-            else:
-                item.manifest["extra"] = 1
-        return change
+def both(key, value):
+    def change(item):
+        item.manifest[key] = item.pin[key] = value
+    return change
 
-    bad("a changed archive", "the archive has another digest", digest("archive"), digests=False)
-    bad("a changed manifest", "the manifest has another digest", digest("manifest"), digests=False)
+def with_archive(*entries):
+    def change(item):
+        item.archive = tar([(made, item.binary if data is None else data) for made, data in entries])
+    return change
 
-    def unreadable(item):
-        digest("archive")(item)
-        item.archive = b"not an archive"
-    bad("a digest is checked first", "the archive has another digest", unreadable, digests=False)
-    ok("a wrong digest is refused before anything is read")
+def digest(field):
+    def change(item):
+        item.write(WORK / "bad")
+        if field == "archive":
+            item.archive = item.archive[:-1] + b"x"
+        else:
+            item.manifest["extra"] = 1
+    return change
 
-    mac = "aarch64-apple-darwin"
-    bad("another target", "another target than the pin", set_in("manifest", "target", mac))
-    bad("a pin for another target", "the pin is not for x86_64", both("target", mac))
-    bad("another revision", "another revision", set_in("manifest", "revision", "1" * 40))
-    bad("another version", "another version", set_in("manifest", "version", "0.0.2"))
-    bad("another platform", "unknown minimum platform", set_in("manifest", "minimum_platform", "Example 1"))
-    bad("another schema", "unknown schema", set_in("manifest", "schema", 2))
+bad("a changed archive", "the archive has another digest", digest("archive"), digests=False)
+bad("a changed manifest", "the manifest has another digest", digest("manifest"), digests=False)
 
-    def foreign(item):
-        item.binary = item.binary[:18] + (183).to_bytes(2, "little") + item.binary[20:]
-        item.archive = tar([(entry(), item.binary)])
-    bad("a program for ARM64", "opsmaru-desktop is not for x86_64", foreign)
-    ok("a wrong target, revision, version, platform, schema or program is refused")
+def unreadable(item):
+    digest("archive")(item)
+    item.archive = b"not an archive"
+bad("a digest is checked first", "the archive has another digest", unreadable, digests=False)
+ok("a wrong digest is refused before anything is read")
 
-    def without(name):
-        return lambda item: item.manifest["resources"].pop(name)
-    bad("a missing resource", "missing resource: example.json", without("example.json"))
-    bad("a missing icon", "missing resource: mark.svg", without("mark.svg"))
-    bad("an unlisted resource", "unlisted resource: example.json", lambda item: item.pin["resources"].remove("example.json"))
+mac = "aarch64-apple-darwin"
+bad("another target", "another target than the pin", set_in("manifest", "target", mac))
+other = f"{OTHER}-unknown-linux-gnu"
+bad("the other architecture", "another target than the pin", set_in("manifest", "target", other))
+for target in (mac, other):
+    bad(f"a pin for {target}", f"the pin is not for {ARCH}", both("target", target))
+bad("another revision", "another revision", set_in("manifest", "revision", "1" * 40))
+bad("another version", "another version", set_in("manifest", "version", "0.0.2"))
+bad("another platform", "unknown minimum platform", set_in("manifest", "minimum_platform", "Example 1"))
+bad("another schema", "unknown schema", set_in("manifest", "schema", 2))
 
-    def damaged(item):
-        start = item.manifest["resources"]["example.json"]["offset"]
-        item.binary = item.binary[:start] + b"X" + item.binary[start + 1:]
-        item.archive = tar([(entry(), item.binary)])
-    bad("a damaged resource", "damaged resource: example.json", damaged)
+def foreign(item):
+    item.binary = item.binary[:18] + MACHINES[OTHER].to_bytes(2, "little") + item.binary[20:]
+    item.archive = tar([(entry(), item.binary)])
+bad("a program for the other architecture", f"opsmaru-desktop is not for {ARCH}", foreign)
+ok("a wrong target, revision, version, platform, schema or program is refused")
 
-    def outside(item):
-        item.manifest["resources"]["example.json"]["offset"] = len(item.binary)
-    bad("a resource outside of the program", "damaged resource: example.json", outside)
-    ok("a missing, damaged or unlisted resource is refused by name")
+def without(name):
+    return lambda item: item.manifest["resources"].pop(name)
+bad("a missing resource", "missing resource: example.json", without("example.json"))
+bad("a missing icon", "missing resource: mark.svg", without("mark.svg"))
+bad("an unlisted resource", "unlisted resource: example.json", lambda item: item.pin["resources"].remove("example.json"))
 
-    bad("other libraries", "other libraries than the pin", set_in("manifest", "libraries", LIBRARIES[:-1]))
-    bad("an unknown library", "no review has allowed: libexample.so.1", both("libraries", LIBRARIES + ["libexample.so.1"]))
-    short = [name for name in LIBRARIES if name != "libxkbcommon.so.0"]
-    bad("a library that is not listed", "that it does not list: libxkbcommon.so.0", both("libraries", short))
-    ok("libraries that differ, are unknown or are not listed are refused")
+def damaged(item):
+    start = item.manifest["resources"]["example.json"]["offset"]
+    item.binary = item.binary[:start] + b"X" + item.binary[start + 1:]
+    item.archive = tar([(entry(), item.binary)])
+bad("a damaged resource", "damaged resource: example.json", damaged)
 
-    exactly = "does not speak exactly version 1"
-    bad("a newer protocol", exactly, set_in("manifest", "protocols", {"omacus-owner": {"min": 2, "max": 2}}))
-    bad("a wider protocol range", exactly, set_in("manifest", "protocols", {"omacus-owner": {"min": 1, "max": 2}}))
-    bad("another protocol", exactly, set_in("manifest", "protocols", {"macus-live": {"min": 1, "max": 1}}))
-    bad("a pin for another protocol", exactly, set_in("pin", "protocol", "omacus-owner-v2"))
-    ok("an incompatible protocol is refused")
+def outside(item):
+    item.manifest["resources"]["example.json"]["offset"] = len(item.binary)
+bad("a resource outside of the program", "damaged resource: example.json", outside)
+ok("a missing, damaged or unlisted resource is refused by name")
 
-    one = "is not exactly one file"
-    link = {"type": tarfile.SYMTYPE, "linkname": "/etc/passwd"}
-    bad("an extra entry", one, with_archive((entry(), None), (entry("extra"), b"x")))
-    bad("an extra entry before it", one, with_archive((entry("extra"), b"x"), (entry(), None)))
-    bad("an extra link", one, with_archive((entry(), None), (entry("link", **link), b"")))
-    bad("an extra hard link", one, with_archive((entry(), None), (entry("link", type=tarfile.LNKTYPE, linkname="opsmaru-desktop"), b"")))
-    bad("a link in its place", "the program has an invalid size", with_archive((entry(**link), b"")))
-    bad("a path above", one, with_archive((entry("../opsmaru-desktop"), None)))
-    bad("an absolute path", one, with_archive((entry("/usr/bin/opsmaru-desktop"), None)))
-    bad("a set-user-ID mode", one, with_archive((entry(mode=0o4755), None)))
-    bad("another owner", one, with_archive((entry(uid=1000), None)))
+bad("other libraries", "other libraries than the pin", set_in("manifest", "libraries", LIBRARIES[:-1]))
+bad("an unknown library", "no review has allowed: libexample.so.1", both("libraries", LIBRARIES + ["libexample.so.1"]))
+short = [name for name in LIBRARIES if name != "libxkbcommon.so.0"]
+bad("a library that is not listed", "that it does not list: libxkbcommon.so.0", both("libraries", short))
+ok("libraries that differ, are unknown or are not listed are refused")
 
-    def appended(item):
-        item.archive += b"\0" * 512
-    bad("something after the end", one, appended)
-    ok("extra entries, links and other paths, modes or owners in the archive are refused")
+exactly = "does not speak exactly version 1"
+bad("a newer protocol", exactly, set_in("manifest", "protocols", {"omacus-owner": {"min": 2, "max": 2}}))
+bad("a wider protocol range", exactly, set_in("manifest", "protocols", {"omacus-owner": {"min": 1, "max": 2}}))
+bad("another protocol", exactly, set_in("manifest", "protocols", {"macus-live": {"min": 1, "max": 1}}))
+bad("a pin for another protocol", exactly, set_in("pin", "protocol", "omacus-owner-v2"))
+ok("an incompatible protocol is refused")
 
-    bad("a pin with an extra field", "other fields", set_in("pin", "note", "x"))
-    bad("a short revision", "no valid revision", both("revision", "0" * 7))
-    ok("a pin that is not complete is refused")
+one = "is not exactly one file"
+link = {"type": tarfile.SYMTYPE, "linkname": "/etc/passwd"}
+bad("an extra entry", one, with_archive((entry(), None), (entry("extra"), b"x")))
+bad("an extra entry before it", one, with_archive((entry("extra"), b"x"), (entry(), None)))
+bad("an extra link", one, with_archive((entry(), None), (entry("link", **link), b"")))
+bad("an extra hard link", one, with_archive((entry(), None), (entry("link", type=tarfile.LNKTYPE, linkname="opsmaru-desktop"), b"")))
+bad("a link in its place", "the program has an invalid size", with_archive((entry(**link), b"")))
+bad("a path above", one, with_archive((entry("../opsmaru-desktop"), None)))
+bad("an absolute path", one, with_archive((entry("/usr/bin/opsmaru-desktop"), None)))
+bad("a set-user-ID mode", one, with_archive((entry(mode=0o4755), None)))
+bad("another owner", one, with_archive((entry(uid=1000), None)))
 
-    refused("the desktop left out", "so new ones need one too", real, small)
-    ok("a pair is not replaced by the service alone")
-else:
-    result = build(real, WORK / "good", RELEASE)
-    assert result.returncode == 0, result.stderr
-    current = WORK / "good" / ARCH / "current"
-    names = sorted(path.name.rsplit("-", 3)[0] for path in current.iterdir())
-    assert names == ["omacus", "omacus-shell"], names
-    copy = definitions("bad")
-    item = Desktop(b"\x7fELF" + b"\0" * 64)
-    refused("the desktop on ARM64", f"there is no desktop build for {ARCH} yet", copy, small, *item.write(copy))
-    ok("there are packages of the service and the widget, and none of the desktop, for ARM64")
+def appended(item):
+    item.archive += b"\0" * 512
+bad("something after the end", one, appended)
+ok("extra entries, links and other paths, modes or owners in the archive are refused")
+
+bad("a pin with an extra field", "other fields", set_in("pin", "note", "x"))
+bad("a short revision", "no valid revision", both("revision", "0" * 7))
+ok("a pin that is not complete is refused")
+
+refused("the desktop left out", "so new ones need one too", real, small)
+ok("a pair is not replaced by the service alone")
 
 
 def candidate(copy):
-    """What to build besides the service here."""
-    return invented().write(copy) if ARCH == "x86_64" else ()
+    return invented().write(copy)
 
 
 refused("the same version again", "packages are never replaced", real, RELEASE, *candidate(real))
@@ -336,8 +357,7 @@ def release(name, message, change):
 
 def foreign_program(copy):
     path = copy / "bin/example"
-    other = 183 if ARCH == "x86_64" else 62
-    path.write_bytes(path.read_bytes()[:18] + other.to_bytes(2, "little") + path.read_bytes()[20:])
+    path.write_bytes(path.read_bytes()[:18] + MACHINES[OTHER].to_bytes(2, "little") + path.read_bytes()[20:])
 
 
 release("a graphics library", "no review has allowed: libwayland-client.so.0",
@@ -370,12 +390,11 @@ definition("another account's file", "does not belong to root", (
     build_file, copied, copied + '  chown 1 "$pkgdir/usr/lib/omacus/bin/example"\n'))
 definition("an install script", "omacus contains .INSTALL", (
     build_file, "pkgname=omacus\n", 'pkgname=omacus\ninstall=x.install\necho "post_install() { :; }" >x.install\n'))
-if ARCH == "x86_64":
-    last = '  install -Dm644 "$startdir"/licenses/*.txt -t "$pkgdir/usr/share/licenses/omacus-desktop"\n'
-    for path in ("usr/bin/omacus-desktop", "usr/share/omacus-desktop/pin.json",
-                 "usr/share/licenses/omacus-desktop/Lucide-LICENSE.txt"):
-        definition(f"no {path}", f"omacus-desktop is without {path}", (
-            "omacus-desktop/PKGBUILD", last, last + f'  rm "$pkgdir/{path}"\n'))
+last = '  install -Dm644 "$startdir"/licenses/*.txt -t "$pkgdir/usr/share/licenses/omacus-desktop"\n'
+for path in ("usr/bin/omacus-desktop", "usr/share/omacus-desktop/pin.json",
+             "usr/share/licenses/omacus-desktop/Lucide-LICENSE.txt"):
+    definition(f"no {path}", f"omacus-desktop is without {path}", (
+        "omacus-desktop/PKGBUILD", last, last + f'  rm "$pkgdir/{path}"\n'))
 widget = '  install -Dm644 "$startdir/README.md" -t "$pkgdir/usr/share/doc/omacus-shell"\n'
 for name, message, extra in (
         ("a widget without a part", "omacus-shell is without usr/share/omacus-shell/plugin/Service.qml",
@@ -394,7 +413,7 @@ ok("no package needs the widget, and the widget needs none of the others")
 
 shutil.rmtree(WORK / "bad")
 copy = definitions("bad", [(build_file, copied, copied + '  touch "$HOME/waiting"\n  sleep 60\n')])
-which = ["--desktop", *invented().write(copy)] if ARCH == "x86_64" else ["--headless-only"]
+which = ["--desktop", *invented().write(copy)]
 before = state(WORK / "good")
 process = subprocess.Popen([sys.executable, "-B", copy / "build.py", WORK / "good", "--release", small, *which],
                            start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -420,8 +439,7 @@ system = depends(next(current.glob("omacus-[0-9]*")))
 graphics = [name for path in current.glob("omacus-desktop-*") for name in depends(path) if name not in system]
 print("The service depends on", *system)
 example_package("example-system", system)
-if graphics:
-    example_package("example-graphics", graphics)
+example_package("example-graphics", graphics)
 needs = [name for name in depends(shells[0]) if name not in system]
 assert "omarchy>=4.6" in needs, needs
 example_package("example-omarchy", [name.replace(">=", "=") for name in needs])

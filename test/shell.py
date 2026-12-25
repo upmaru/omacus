@@ -558,8 +558,11 @@ ShellRoot {
   id: root
   QtObject { id: invented; property bool sessionLocked: false }
   property var service: Qt.createComponent("file:///usr/share/omacus-shell/plugin/Service.qml").createObject(root, { shell: invented })
+  // As in a bar that offers no service.
+  property var widget: Qt.createComponent("file:///usr/share/omacus-shell/plugin/BarWidget.qml").createObject(root)
   IpcHandler {
     target: "test"
+    function words(): string { return root.widget.word + "\\n" + root.widget.explanation + root.widget.action }
     function lock(value: bool): void { invented.sessionLocked = value }
     function situation(): string { return root.service.situation }
   }
@@ -629,6 +632,10 @@ def ending():
         return result.stdout.strip()
 
     until("the answer", lambda: ask("situation") == "ready")
+    words = ask("words")
+    if words.splitlines() != ["Not checked", "This widget can't ask Omacus", "Only the bar that comes with Omarchy can run it."]:
+        fail(f"without a service it says {words}")
+    ok("in a bar that offers no service it says Not checked")
     ask("lock", "true")
     answers("sleep 2\n" + prints(READY))
     if ask("situation") != "checking":

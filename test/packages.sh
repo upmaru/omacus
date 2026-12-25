@@ -13,10 +13,8 @@ packages=/test/packages
 machine=$(uname -m)
 good=("$packages/good/$machine/current"/omacus-[0-9]*)
 newer=("$packages/newer/$machine/current"/omacus-[0-9]*)
-desktop=("$packages/good/$machine/current"/omacus-desktop-*)
+desktop=$(echo "$packages/good/$machine/current"/omacus-desktop-*)
 shell=$(echo "$packages/good/$machine/current"/omacus-shell-*-any.pkg.tar.zst)
-[ -e "${desktop[0]}" ] || desktop=()
-[ "$machine" != x86_64 ] || [ ${#desktop[@]} = 1 ] || fail "no desktop package"
 
 mkdir -p $target/var/lib/pacman /tmp/hooks
 chmod 755 $target
@@ -110,17 +108,16 @@ ports=$(tail -qn +2 /proc/net/{tcp,tcp6,udp,udp6})
 ! pgrep epmd >/dev/null || fail "epmd runs"
 pass "the packaged service runs and listens on no network port, whatever its environment says"
 
-if [ ${#desktop[@]} = 1 ]; then
-  refuses "the desktop without its libraries" "could not satisfy dependencies" -U "${desktop[0]}"
-  # As if the service came along with something else, so that pacman may remove it again.
-  works -D --asdeps omacus
-  before=$(files)
-  works -U $packages/example/example-graphics-*
-  works -U "${desktop[0]}"
-  works -Qkk omacus-desktop
-  [[ "$out" == *" 0 altered files"* ]] || fail "not as packaged: $out"
-  listed omacus-desktop | grep -v '/$' | sort >/tmp/listed
-  diff /tmp/listed - <<'LIST' || fail "the desktop has other files"
+refuses "the desktop without its libraries" "could not satisfy dependencies" -U "$desktop"
+# As if the service came along with something else, so that pacman may remove it again.
+works -D --asdeps omacus
+before=$(files)
+works -U $packages/example/example-graphics-*
+works -U "$desktop"
+works -Qkk omacus-desktop
+[[ "$out" == *" 0 altered files"* ]] || fail "not as packaged: $out"
+listed omacus-desktop | grep -v '/$' | sort >/tmp/listed
+diff /tmp/listed - <<'LIST' || fail "the desktop has other files"
 usr/bin/omacus-desktop
 usr/share/applications/com.upmaru.omacus.app.desktop
 usr/share/icons/hicolor/scalable/apps/com.upmaru.omacus.app.svg
@@ -129,20 +126,19 @@ usr/share/licenses/omacus-desktop/JetBrainsMono-OFL.txt
 usr/share/licenses/omacus-desktop/Lucide-LICENSE.txt
 usr/share/omacus-desktop/pin.json
 LIST
-  pass "the desktop installs beside it, with its icon, entry, licenses and pin"
+pass "the desktop installs beside it, with its icon, entry, licenses and pin"
 
-  refuses "a service with another protocol" "conflict" -U "${newer[0]}"
-  running "after the refusal"
-  pass "pacman refuses a service whose protocol the installed desktop does not speak"
+refuses "a service with another protocol" "conflict" -U "${newer[0]}"
+running "after the refusal"
+pass "pacman refuses a service whose protocol the installed desktop does not speak"
 
-  works -Rns omacus-desktop
-  works -Rns example-graphics
-  [ "$(files)" = "$before" ] || fail "removing the desktop changed more: $(diff <(echo "$before") <(files))"
-  running "without the desktop"
-  [ "$(pgrep -u $service beam.smp)" = "$process" ] || fail "the service was restarted"
-  [ "$(kept)" = "$data" ] || fail "the data changed"
-  pass "removing the desktop with its dependencies leaves the service, the command and the data"
-fi
+works -Rns omacus-desktop
+works -Rns example-graphics
+[ "$(files)" = "$before" ] || fail "removing the desktop changed more: $(diff <(echo "$before") <(files))"
+running "without the desktop"
+[ "$(pgrep -u $service beam.smp)" = "$process" ] || fail "the service was restarted"
+[ "$(kept)" = "$data" ] || fail "the data changed"
+pass "removing the desktop with its dependencies leaves the service, the command and the data"
 
 works -D --asdeps omacus
 refuses "the widget without Omarchy" "could not satisfy dependencies" -U "$shell"
@@ -177,13 +173,11 @@ pass "the widget installs only its own files, and removing it with its dependenc
 
 pkill -TERM -u $service beam.smp
 while pgrep -u $service beam.smp >/dev/null; do sleep 0.1; done
-if [ ${#desktop[@]} = 1 ]; then
-  works -U "${newer[0]}"
-  works -U $packages/example/example-graphics-*
-  refuses "a desktop with another protocol" "conflict" -U "${desktop[0]}"
-  pass "pacman refuses a desktop that does not speak the protocol of the installed service"
-  works -R example-graphics
-fi
+works -U "${newer[0]}"
+works -U $packages/example/example-graphics-*
+refuses "a desktop with another protocol" "conflict" -U "$desktop"
+pass "pacman refuses a desktop that does not speak the protocol of the installed service"
+works -R example-graphics
 
 umount /usr/lib/omacus
 umount /etc/omacus

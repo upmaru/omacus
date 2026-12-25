@@ -7,8 +7,7 @@ import tarfile
 
 APP = "opsmaru-desktop"
 ICON = "mark.svg"
-# There is no build of the desktop for ARM64 Linux yet.
-TARGETS = {"x86_64": "x86_64-unknown-linux-gnu"}
+TARGETS = {"x86_64": "x86_64-unknown-linux-gnu", "aarch64": "aarch64-unknown-linux-gnu"}
 PLATFORM = "Ubuntu 24.04 / glibc 2.39, Wayland, Vulkan"
 FIELDS = {"version", "revision", "target", "protocol", "sha256", "manifest_sha256", "libraries",
           "resources"}
@@ -28,13 +27,14 @@ def names(value):
         and len(set(value)) == len(value)
 
 
-def check_pin(pin):
+def check_pin(pin, arch):
     require(isinstance(pin, dict) and set(pin) == FIELDS, "the pin has other fields than expected")
     for key, pattern in {"version": r"[0-9]+\.[0-9]+\.[0-9]+", "revision": "[0-9a-f]{40}",
                          "sha256": "[0-9a-f]{64}", "manifest_sha256": "[0-9a-f]{64}"}.items():
         require(isinstance(pin[key], str) and re.fullmatch(pattern, pin[key]), f"the pin has no valid {key}")
     require(names(pin["libraries"]) and names(pin["resources"]) and ICON in pin["resources"],
             "the pin has no valid list of libraries and resources")
+    require(pin["target"] == TARGETS[arch], f"the pin is not for {arch}")
 
 
 def canonical(binary):
@@ -50,15 +50,13 @@ def canonical(binary):
 
 def verify(archive, manifest, pin, arch, protocol):
     """Returns the program and its icon. Reads nothing before both digests match."""
-    check_pin(pin)
+    check_pin(pin, arch)
     require(sha(archive) == pin["sha256"], "the archive has another digest than the pin")
     require(sha(manifest) == pin["manifest_sha256"], "the manifest has another digest than the pin")
 
     data = json.loads(manifest)
     require(isinstance(data, dict) and type(data.get("schema")) is int and data["schema"] == 1,
             "the manifest has an unknown schema")
-    require(arch in TARGETS, f"there is no desktop build for {arch} yet")
-    require(pin["target"] == TARGETS[arch], f"the pin is not for {arch}")
     for key in ("target", "revision", "version", "sha256"):
         require(data[key] == pin[key], f"the manifest has another {key} than the pin")
     require(data["minimum_platform"] == PLATFORM, "the manifest has an unknown minimum platform")

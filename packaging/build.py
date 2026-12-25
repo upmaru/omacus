@@ -173,8 +173,9 @@ def build_locked(place, version, number, arch, libraries, release, candidate):
         common = {"OMACUS_VERSION": version, "OMACUS_RELEASE_NUMBER": number, "OMACUS_ARCH": arch,
                   "OMACUS_OWNER_PROTOCOL": str(OWNER_PROTOCOL)}
         if candidate:
-            pin_file = HERE / "omacus-desktop/pin.json"
-            require(pin_file.exists(), "no desktop build has been reviewed yet, so there is no pin.json")
+            # Each architecture has its own, so that one can wait for its review.
+            pin_file = HERE / f"omacus-desktop/pins/{arch}.json"
+            require(pin_file.exists(), f"no desktop build for {arch} has been reviewed yet, so there is no pin for it")
             pin = json.loads(pin_file.read_bytes())
             archive, manifest = (path.read_bytes() for path in candidate)
             binary, icon = desktop.verify(archive, manifest, pin, arch, OWNER_PROTOCOL)

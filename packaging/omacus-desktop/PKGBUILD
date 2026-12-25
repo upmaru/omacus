@@ -1,10 +1,11 @@
-# The optional desktop. build.py starts this after it has checked the archive against
-# pin.json, and sets the variables. The app itself has no license yet, so none is named.
+# The optional desktop. build.py starts this after it has checked the archive against the
+# pin for this architecture, and sets the variables. The app itself has no license yet, so
+# none is named.
 pkgname=omacus-desktop
 pkgver=${OMACUS_VERSION:?}
 pkgrel=${OMACUS_RELEASE_NUMBER:?}
 pkgdesc='Optional desktop for Omacus'
-arch=(x86_64)
+arch=(x86_64 aarch64)
 url='https://github.com/upmaru/opsmaru-desktop'
 depends=(ttf-font vulkan-driver ${OMACUS_LIBRARIES:?})
 # Works only with a service that speaks this version of the owner protocol. This is no
@@ -18,6 +19,6 @@ package() {
   install -Dm755 "${OMACUS_DESKTOP:?}/opsmaru-desktop" "$pkgdir/usr/bin/omacus-desktop"
   install -Dm644 "$OMACUS_DESKTOP/mark.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/$id.svg"
   install -Dm644 "$startdir/$id.desktop" -t "$pkgdir/usr/share/applications"
-  install -Dm644 "$startdir/pin.json" -t "$pkgdir/usr/share/omacus-desktop"
+  install -Dm644 "$startdir/pins/$CARCH.json" "$pkgdir/usr/share/omacus-desktop/pin.json"
   install -Dm644 "$startdir"/licenses/*.txt -t "$pkgdir/usr/share/licenses/omacus-desktop"
 }

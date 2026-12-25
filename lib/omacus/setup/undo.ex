@@ -10,26 +10,36 @@ defmodule Omacus.Setup.Undo do
 
   @doc """
   Returns `:undone`, `:nothing`, `:complete` for a setup that finished, `{:left,
-  [{name, why}]}`, or `{:error, text}` when nothing could be undone.
+  [{name, why}]}`, or `{:error, text}` when it had to stop. With `:run`, only the setup
+  with that name is undone, and `{:not_ours, path}` says that the record is another's.
   """
   def run(opts \\ []) do
     at = Keyword.get(opts, :at, fn _, _ -> :ok end)
+    run = opts[:run]
 
     case Record.read() do
       :none ->
         :nothing
 
       :draft ->
-        with :ok <- Machine.remove(Record.draft(), "file"), do: :undone
+        if run == nil or Record.draft_of?(run),
+          do: with(:ok <- discard(Record.draft()), do: :undone),
+          else: {:not_ours, Record.draft()}
+
+      {:ok, %{"run" => other}} when run not in [nil, other] ->
+        with :ok <- if(Record.draft_of?(run), do: discard(Record.draft()), else: :ok),
+             do: {:not_ours, Install.record()}
 
       {:ok, %{"state" => "complete"}} ->
         :complete
 
       {:ok, record} ->
-        with :ok <- Machine.settle(record["run"]),
-             :ok <- absent_or_removed(Record.draft(), "file"),
+        with :ok <- Machine.settle(record["mark"]),
+             :ok <- discard(Record.draft()),
+             # From here on, this program's own children count.
+             record = record |> Map.put("mark", Machine.mark()) |> know_group() |> save(),
              :ok <- stop(record),
-             do: record |> know_group() |> undo(at)
+             do: undo(record, at)
 
       error ->
         error
@@ -78,7 +88,7 @@ defmodule Omacus.Setup.Undo do
 
     if user && account?(entry, user) do
       gid = user |> Enum.at(3) |> String.to_integer()
-      record |> Record.put(Map.put(entry, "gid", gid)) |> save()
+      record |> Record.put(Map.put(entry, "gid", gid))
     else
       record
     end
@@ -108,12 +118,17 @@ defmodule Omacus.Setup.Undo do
       end)
 
     if left == [] do
-      absent_or_removed(Record.draft(), "file")
-      :ok = Machine.remove(Install.record(), "file")
-      Machine.sync!(Path.dirname(Install.record()))
-      :undone
+      with :ok <- discard(Record.draft()), :ok <- discard(Install.record()), do: :undone
     else
       {:left, left}
+    end
+  end
+
+  # The record or its draft, for good.
+  defp discard(path) do
+    case absent_or_removed(path, "file") do
+      :ok -> Machine.sync!(Path.dirname(path))
+      {:error, why} -> {:error, "#{path}: #{why}"}
     end
   end
 

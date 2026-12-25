@@ -12,6 +12,7 @@ defmodule Omacus.Setup.Machine do
 
   @tools ~w(mv useradd userdel groupdel systemctl)
   @directories ["/usr/bin", "/usr/sbin"]
+  @variable "OMACUS_SETUP"
 
   @doc "Whether this program may change anything here."
   def allowed do
@@ -54,17 +55,39 @@ defmodule Omacus.Setup.Machine do
     end
   end
 
-  @doc "Waits for programs that a killed run left behind. They have its name in their arguments."
-  def settle(run, tries \\ 100) do
+  @doc """
+  Tells the programs that this one starts from all others, also after it has ended.
+
+  They get a secret in their environment, which only root can read. This is its hash,
+  so that the record can be readable. The name of a run or the account of a program
+  would not do: anyone can start `sudo`, which runs as root, with any arguments.
+  """
+  def mark, do: hash(secret())
+
+  defp secret do
+    with nil <- :persistent_term.get(__MODULE__, nil) do
+      secret = Base.encode16(:crypto.strong_rand_bytes(32), case: :lower)
+      :persistent_term.put(__MODULE__, secret)
+      secret
+    end
+  end
+
+  defp hash(secret), do: Base.encode16(:crypto.hash(:sha256, secret), case: :lower)
+
+  @doc "Waits for programs that an ended run with this mark left behind."
+  def settle(mark, tries \\ 100) do
     busy? =
-      Enum.any?(Path.wildcard("/proc/[0-9]*/cmdline"), fn path ->
-        with {:ok, text} <- File.read(path), do: String.contains?(text, run), else: (_ -> false)
+      Enum.any?(Path.wildcard("/proc/[0-9]*/environ"), fn path ->
+        with {:ok, text} <- File.read(path),
+             [_, secret] <- Regex.run(~r/(?:\A|\0)#{@variable}=([0-9a-f]{64})(?:\0|\z)/, text),
+             do: hash(secret) == mark,
+             else: (_ -> false)
       end)
 
     cond do
       not busy? -> :ok
       tries == 0 -> {:error, "A program that the interrupted setup started is still running."}
-      true -> Process.sleep(200) && settle(run, tries - 1)
+      true -> Process.sleep(200) && settle(mark, tries - 1)
     end
   end
 
@@ -96,11 +119,16 @@ defmodule Omacus.Setup.Machine do
   @doc "Writes a file that must not exist, and waits until it is on the disk."
   def write_new!(path, content) do
     allowed!()
+    file = File.open!(path, [:write, :exclusive, :raw])
 
-    File.open!(path, [:write, :exclusive, :raw], fn file ->
-      :ok = IO.binwrite(file, content)
-      :ok = :file.sync(file)
-    end)
+    with :ok <- :file.write(file, content), :ok <- :file.sync(file), :ok <- :file.close(file) do
+      :ok
+    else
+      # Half a file would not say whose it is.
+      {:error, reason} ->
+        File.rm(path)
+        raise "could not write #{path}: #{:file.format_error(reason)}"
+    end
   end
 
   @doc """
@@ -160,7 +188,8 @@ defmodule Omacus.Setup.Machine do
   def cmd(tool, args) do
     allowed!()
     none = Map.new(System.get_env(), fn {name, _} -> {name, nil} end)
-    env = Map.merge(none, %{"PATH" => Enum.join(@directories, ":"), "LC_ALL" => "C"})
+    ours = %{"PATH" => Enum.join(@directories, ":"), "LC_ALL" => "C", @variable => secret()}
+    env = Map.merge(none, ours)
     System.cmd(tool(tool), args, env: env, stderr_to_stdout: true)
   end
 

@@ -11,7 +11,7 @@ if [ "${1:-}" != inside ]; then
   trap 'rm -rf "$logs"' EXIT
   parts=$(($(nproc) < 8 ? $(nproc) : 8))
   run() { PART="$1" "$(dirname "$0")/namespace.sh" "$0" >"$logs/$1" 2>&1 || echo failed >>"$logs/$1"; }
-  for part in cases changed $(seq "$parts" | sed "s|$|-of-$parts|"); do run "$part" & done
+  for part in cases changed interrupted $(seq "$parts" | sed "s|$|-of-$parts|"); do run "$part" & done
   wait
   cat "$logs"/*
   ! grep -qx failed "$logs"/*
@@ -150,6 +150,16 @@ if [ "$PART" = changed ]; then
     pass "stops when something else changes: $change"
   done
 
+  # The package has the same name as the account, which setup has just made.
+  package=/var/lib/pacman/local/omacus-0.1.0_dev
+  for change in "mv $package-1 $package-2" "mv $package-1 /var/lib/pacman/gone"; do
+    expect "$change" 15 "something changed meanwhile: package omacus was" setup omacus done "$change" -- setup apply $plan
+    grep -q "^/etc/omacus " /tmp/points && fail "$change: went on"
+    mv $package-2 $package-1 2>/dev/null || mv /var/lib/pacman/gone $package-1
+    same "$change"
+    pass "stops when the package changes after the account was made: $change"
+  done
+
   echo precious >/tmp/precious
   for path in "${paths[@]}"; do
     for take in "echo mine >$path" "mkdir $path" "ln -s /tmp/precious $path" "ln -s /tmp/nowhere $path"; do
@@ -178,6 +188,140 @@ fi
 
 answer() { python3 -I /test/support/answer.py "$@"; }
 id=$(python3 -Ic 'import json; print(json.load(open("/tmp/plan.json"))["id"][:16])')
+
+# System programs that fail, and setups that end early in other ways.
+if [ "$PART" = interrupted ]; then
+  broken() { # name, text, change, undo of the change
+    bash -ec "$3"
+    expect "$1" 15 "$2" setup -- setup apply $plan
+    bash -ec "$4"
+    same "$1"
+    pass "undoes everything: $1"
+  }
+  tool() { echo "printf '#!/bin/sh\n$2\n' >/tmp/$1; chmod +x /tmp/$1; ln -sf /tmp/$1 /usr/bin/$1"; }
+  back() { echo "ln -sf /host/bin/$1 /usr/bin/$1"; }
+  # Links in /usr/bin that can point at something else without a trace.
+  for name in useradd mv; do
+    printf '#!/bin/sh\nif [ -e /tmp/%s ]; then . /tmp/%s; fi\nexec /host/bin/%s "$@"\n' $name $name $name >/tmp/run-$name
+    [ -e /host/bin/$name ] || sed -i "s|/host/bin|/host/sbin|" /tmp/run-$name
+    chmod +x /tmp/run-$name
+    ln -sf /tmp/run-$name /usr/bin/$name
+  done
+  before=$(state)
+  broken "useradd fails" "useradd ended with 3: no luck" "echo 'echo no luck; exit 3' >/tmp/useradd" "rm /tmp/useradd"
+  broken "a name cannot be given" "mv ended with 1" "echo 'exit 1' >/tmp/mv" "rm /tmp/mv"
+  broken "systemd cannot start the service" "systemctl ended with 1: start is broken" "touch /tmp/broken-start" "rm /tmp/broken-start"
+  broken "the service never answers" "does not answer" "touch /tmp/broken-service" "rm /tmp/broken-service"
+
+  # Nothing below /var/lib can change any more, not even the record.
+  expect "a disk that became read-only" 16 "/var/lib/omacus: read-only file system" setup "${paths[4]}" done \
+    "mount -o remount,bind,ro /var/lib" -- setup apply $plan
+  for path in /etc/omacus "${paths[3]}" "${paths[4]}"; do [ ! -e "$path" ] || fail "$path was not undone"; done
+  mount -o remount,bind,rw /var/lib
+  undo "a disk that became read-only"
+  pass "undoes the rest when the record cannot be written, and all of it later"
+
+  touch /tmp/broken-show
+  expect "systemd cannot stop the service" 16 "The service could not be stopped" setup "${last[@]}" fail -- setup apply $plan
+  for path in "${paths[@]}"; do [ -e "$path" ] || fail "$path was removed below a running service"; done
+  rm /tmp/broken-show
+  undo "systemd cannot stop the service"
+  pass "removes nothing below a service that may still run"
+
+  # The computer restarts after setup was killed, and systemd starts the unit.
+  expect "killed before a restart" 137 "" setup "${paths[4]}" done kill -- setup apply $plan
+  systemctl daemon-reload
+  systemctl start omacus.service
+  for _ in $(seq 100); do [ -S /run/omacus/owner.sock ] && break; sleep 0.1; done
+  undo "killed before a restart"
+  pass "undoes a unit that started with the computer"
+
+  echo 'pkill -KILL beam.smp; sleep 1' >/tmp/useradd
+  expect "killed" 137 "$gone" answer "apply $id\n" -- "$command" setup apply $plan
+  rm /tmp/useradd
+  same "killed"
+  pass "undoes everything after a kill"
+
+  # The same without the command's own undo, so that `undo` starts while useradd still works.
+  echo 'pkill -KILL beam.smp; sleep 3' >/tmp/useradd
+  expect "a program that goes on" 137 "" setup -- setup apply $plan
+  rm /tmp/useradd
+  ! grep -q ^omacus: /etc/passwd || fail "useradd has finished already"
+  undo "a program that goes on"
+  sleep 3
+  same "a program that goes on, later"
+  pass "waits for a program that an ended setup had started"
+
+  # Everyone can read the record, and pretend to be such a program.
+  expect "somebody in the way" 137 "" setup "${last[@]}" kill -- setup apply $plan
+  read -r run mark < <(python3 -Ic 'import json; r=json.load(open("/var/lib/omacus-setup.json")); print(r["run"], r["mark"])')
+  pretenders=()
+  for account in 1000 0; do
+    as $account env OMACUS_SETUP="$mark" python3 -Ic 'import time; time.sleep(60)' "$run" "$mark" &
+    pretenders+=($!)
+  done
+  SECONDS=0
+  expect "somebody in the way" 0 "$gone" "$command" setup undo
+  [ $SECONDS -lt 10 ] || fail "somebody in the way: took $SECONDS seconds"
+  kill "${pretenders[@]}"
+  wait "${pretenders[@]}" 2>/dev/null || true
+  same "somebody in the way"
+  pass "is not held up by programs that only look like its own"
+
+  record=/var/lib/omacus-setup.json
+  expect "a draft that cannot go" 137 "" setup $record made kill -- setup apply $plan
+  [ -e $record.new ] && [ ! -e $record ] || fail "there is no draft"
+  mount -o remount,bind,ro /var/lib
+  expect "a draft that cannot go" 16 "Undoing stopped. $record.new: read-only file system" "$command" setup undo
+  mount -o remount,bind,rw /var/lib
+  undo "a draft that cannot go"
+  pass "explains why a draft cannot be removed"
+
+  # A record of another setup, which lists something that is still as it says.
+  python3 -I - >/tmp/foreign.json <<'PY'
+import hashlib, json, os
+path = "/etc/example/file"
+stat = os.lstat(path)
+print(json.dumps({"version": 1, "omacus": "0", "plan": "0", "run": "f" * 32, "mark": "0", "state": "unfinished",
+  "entries": [{"kind": "file", "name": path, "temporary": path + ".none", "inode": stat.st_ino, "type": "regular",
+    "uid": 0, "gid": 0, "mode": stat.st_mode & 0o7777, "sha256": hashlib.sha256(open(path, "rb").read()).hexdigest()}]}))
+PY
+  for case in "before $record" "made $record" "before $record.new"; do
+    read -r stage path <<<"$case"
+    expect "a foreign record, $case" 15 "$path is from another setup, so it was left and nothing was undone" \
+      setup $record "$stage" "cp /tmp/foreign.json $path" -- setup apply $plan
+    cmp /tmp/foreign.json "$path" || fail "$path was changed"
+    rm "$path"
+    same "a foreign record, $case"
+  done
+  pass "leaves the record of another setup and what it lists"
+
+  # Ended before it could even see that there is a record already.
+  expect "an earlier record" 137 "" setup "${paths[4]}" done kill -- setup apply $plan
+  earlier=$(state)
+  code=0
+  "$command" setup apply $plan >/tmp/out 2>&1 &
+  until pkill -KILL beam.smp; do :; done
+  { wait $! || code=$?; } 2>/dev/null
+  [ "$code" = 137 ] && [ "$(state)" = "$earlier" ] || fail "an earlier record: exit $code, $(cat /tmp/out)"
+  undo "an earlier record"
+  pass "a signal does not undo an earlier setup"
+
+  # Ctrl-C and other signals while useradd is at work, which goes on by itself.
+  for key in INT HUP TERM; do
+    echo 'sleep 1' >/tmp/useradd
+    code=0
+    if [ $key = INT ]; then action='^C'; else action="$key"; fi
+    out=$(answer "apply $id\n" --then "$action" -- "$command" setup apply $plan) || code=$?
+    rm /tmp/useradd
+    [ "$code" -gt 128 ] && [[ "$out" == *"Interrupted. Undoing what was done."*"$gone"* ]] || fail "$key: exit $code, $out"
+    same "$key"
+    pass "undoes everything after SIG$key"
+  done
+  echo "$passed checks passed on $(uname -m), part $PART"
+  exit
+fi
+
 refused() { # name, exit code, text, command...
   : >/tmp/systemctl.log
   expect "$@"
@@ -216,69 +360,6 @@ answer "yes\n" --first sh -c "'$command' setup undo >/tmp/second 2>&1; echo \$? 
 [[ "$(cat /tmp/second)" == *"Another omacus setup is running"*17 ]] || fail "two at once: $(cat /tmp/second)"
 same "two at once"
 pass "only one setup runs at a time"
-
-broken() { # name, text, change, undo of the change
-  bash -ec "$3"
-  expect "$1" 15 "$2" setup -- setup apply $plan
-  bash -ec "$4"
-  same "$1"
-  pass "undoes everything: $1"
-}
-tool() { echo "printf '#!/bin/sh\n$2\n' >/tmp/$1; chmod +x /tmp/$1; ln -sf /tmp/$1 /usr/bin/$1"; }
-back() { echo "ln -sf /host/bin/$1 /usr/bin/$1"; }
-# Links in /usr/bin that can point at something else without a trace.
-for name in useradd mv; do
-  printf '#!/bin/sh\nif [ -e /tmp/%s ]; then . /tmp/%s; fi\nexec /host/bin/%s "$@"\n' $name $name $name >/tmp/run-$name
-  [ -e /host/bin/$name ] || sed -i "s|/host/bin|/host/sbin|" /tmp/run-$name
-  chmod +x /tmp/run-$name
-  ln -sf /tmp/run-$name /usr/bin/$name
-done
-before=$(state)
-broken "useradd fails" "useradd ended with 3: no luck" "echo 'echo no luck; exit 3' >/tmp/useradd" "rm /tmp/useradd"
-broken "a name cannot be given" "mv ended with 1" "echo 'exit 1' >/tmp/mv" "rm /tmp/mv"
-broken "systemd cannot start the service" "systemctl ended with 1: start is broken" "touch /tmp/broken-start" "rm /tmp/broken-start"
-broken "the service never answers" "does not answer" "touch /tmp/broken-service" "rm /tmp/broken-service"
-
-# Nothing below /var/lib can change any more, not even the record.
-expect "a disk that became read-only" 16 "/var/lib/omacus: read-only file system" setup "${paths[4]}" done \
-  "mount -o remount,bind,ro /var/lib" -- setup apply $plan
-for path in /etc/omacus "${paths[3]}" "${paths[4]}"; do [ ! -e "$path" ] || fail "$path was not undone"; done
-mount -o remount,bind,rw /var/lib
-undo "a disk that became read-only"
-pass "undoes the rest when the record cannot be written, and all of it later"
-
-touch /tmp/broken-show
-expect "systemd cannot stop the service" 16 "The service could not be stopped" setup "${last[@]}" fail -- setup apply $plan
-for path in "${paths[@]}"; do [ -e "$path" ] || fail "$path was removed below a running service"; done
-rm /tmp/broken-show
-undo "systemd cannot stop the service"
-pass "removes nothing below a service that may still run"
-
-# The computer restarts after setup was killed, and systemd starts the unit.
-expect "killed before a restart" 137 "" setup "${paths[4]}" done kill -- setup apply $plan
-systemctl daemon-reload
-systemctl start omacus.service
-for _ in $(seq 100); do [ -S /run/omacus/owner.sock ] && break; sleep 0.1; done
-undo "killed before a restart"
-pass "undoes a unit that started with the computer"
-
-echo 'pkill -KILL beam.smp; sleep 1' >/tmp/useradd
-expect "killed" 137 "$gone" answer "apply $id\n" -- "$command" setup apply $plan
-rm /tmp/useradd
-same "killed"
-pass "undoes everything after a kill"
-
-# Ctrl-C and other signals while useradd is at work, which goes on by itself.
-for key in INT HUP TERM; do
-  echo 'sleep 1' >/tmp/useradd
-  code=0
-  if [ $key = INT ]; then action='^C'; else action="$key"; fi
-  out=$(answer "apply $id\n" --then "$action" -- "$command" setup apply $plan) || code=$?
-  rm /tmp/useradd
-  [ "$code" -gt 128 ] && [[ "$out" == *"Interrupted. Undoing what was done."*"$gone"* ]] || fail "$key: exit $code, $out"
-  same "$key"
-  pass "undoes everything after SIG$key"
-done
 
 expect "a setup" 0 "Omacus is set up, and its service runs" answer "apply $id\n" -- "$command" setup apply $plan
 owner=$(grep '^omacus:' /etc/passwd | cut -d: -f3)

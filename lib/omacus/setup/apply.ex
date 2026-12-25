@@ -13,13 +13,15 @@ defmodule Omacus.Setup.Apply do
   Tests pass `:at`, which is told about every point between two changes and can fail
   or end the program there. It cannot skip anything.
   """
-  def run(plan, opts \\ []) do
+  def run(plan, opts \\ []), do: run(plan, Record.new(plan.id), opts)
+
+  defp run(plan, record, opts) do
     # Before the first change, so a plan that cannot be followed changes nothing.
     steps = steps(plan)
     at = Keyword.get(opts, :at, fn _, _ -> :ok end)
     at.(Install.record(), :before)
     unchanged!(plan, [], opts)
-    record = Record.create!(Record.new(plan.id), &at.(Install.record(), &1))
+    Record.create!(record, &at.(Install.record(), &1))
     at.(Install.record(), :done)
 
     record =
@@ -34,7 +36,8 @@ defmodule Omacus.Setup.Apply do
     Record.save!(%{record | "state" => "complete"})
     :ok
   rescue
-    error -> {:error, Exception.message(error), Undo.run(opts)}
+    # There may be a record that this run did not make.
+    error -> {:error, Exception.message(error), Undo.run([run: record["run"]] ++ opts)}
   end
 
   # The group comes with the account, and the package manager owns the package.
@@ -68,12 +71,16 @@ defmodule Omacus.Setup.Apply do
     end
   end
 
+  # The package has the name of the account, so a name alone is not enough.
   defp made(record) do
-    names =
-      for %{"kind" => kind, "name" => name} <- record["entries"],
-          do: if(kind == "service", do: Install.runtime(), else: name)
+    made =
+      Enum.flat_map(record["entries"], fn
+        %{"kind" => "account", "name" => name} -> [{"account", name}, {"group", name}]
+        %{"kind" => "service"} -> [{"directory", Install.runtime()}]
+        %{"kind" => kind, "name" => name} -> [{kind, name}]
+      end)
 
-    [Install.record() | names]
+    [{"file", Install.record()} | made]
   end
 
   defp step(%{kind: "account", name: name} = account, record, at) do

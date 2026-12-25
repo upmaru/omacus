@@ -9,11 +9,11 @@ Task 1.3 is split. Its first part, applying a plan and undoing it, is described 
 - The same checks on ARM64 in CI.
 - The unit under a real systemd on x86-64 and ARM64: its account, directories, hardening, restart and stop. A CI runner is no evidence for Omarchy.
 - The separate question whether Incus may be asked for projects without instances.
-- The points that task 1.2 left, below. Setup refuses kept data until there is a rule.
+- The points that task 1.2 left, below.
 
 Task 1.2 leaves these points to task 1.3:
 
-- Removing Omacus keeps `/var/lib/omacus`, but a plan refuses a state directory that exists already. Setting up again after such a removal needs its own rule.
+- Removing Omacus keeps `/var/lib/omacus`, but a plan refuses a state directory that exists already. Setting up again after such a removal needs its own rule. **Proposed, not decided:** removal gives the directory to root with mode 0700 and notes that in the record. A later plan lists it for reuse only if it still matches the record, and setup asks about it separately before the new account gets it. Until this is decided, setup keeps refusing.
 - An approval shows which plan was agreed to. It is no proof that a person typed it.
 - This change chose the package path, the unit path, the hardening options and the state directory. The unit still has to prove them under systemd.
 

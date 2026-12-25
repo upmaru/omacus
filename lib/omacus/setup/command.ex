@@ -125,6 +125,12 @@ defmodule Omacus.Setup.Command do
   defp undone(:undone), do: {0, "Everything that setup created is gone again.\n", ""}
   defp undone(:nothing), do: {0, "There is nothing to undo.\n", ""}
 
+  defp undone({:not_ours, path}) do
+    {0,
+     "#{path} is from another setup, so it was left and nothing was undone. If that setup " <>
+       "was interrupted, omacus setup undo removes what it created.\n", ""}
+  end
+
   defp undone(:complete),
     do: {17, "", "Setup finished, so it cannot be undone this way. Nothing was changed.\n"}
 

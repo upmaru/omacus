@@ -9,14 +9,17 @@ export ERL_CRASH_DUMP_BYTES=0
 export ERL_FLAGS="${ERL_FLAGS:+$ERL_FLAGS }+Bd"
 omacusd=$(dirname "$self")/omacusd
 run='Omacus.CLI.main(System.argv())'
-[ "${1:-} ${2:-}" = "setup apply" ] || exec "$omacusd" eval "$run" "$@"
+record=/var/lib/omacus-setup.json
+recorded() { [ -e "$record" ] || [ -L "$record" ] || [ -e "$record.new" ] || [ -L "$record.new" ]; }
+# If there is a record already, whatever happens now did not make it.
+if [ "${1:-} ${2:-}" != "setup apply" ] || recorded; then exec "$omacusd" eval "$run" "$@"; fi
 
 # A signal ends the command at once, so what it had created is removed here. If this
 # script ends as well, the owner can still run `omacus setup undo`.
 trap : INT HUP TERM
 code=0
 "$omacusd" eval "$run" "$@" || code=$?
-if [ "$code" -gt 128 ] && { [ -e /var/lib/omacus-setup.json ] || [ -e /var/lib/omacus-setup.json.new ]; }; then
+if [ "$code" -gt 128 ] && recorded; then
   echo "Interrupted. Undoing what was done."
   "$omacusd" eval "$run" setup undo || code=$?
 fi

@@ -75,7 +75,7 @@ defmodule Omacus.Setup.Plan do
     end
   end
 
-  @doc "What is not as the plan says, apart from the resources named in `made`."
+  @doc "What is not as the plan says, apart from the resources in `made`, as `{kind, name}`."
   def changes_besides(plan, made, opts) do
     old = plan |> JSON.encode!() |> JSON.decode!()
     {:ok, input} = input(old)
@@ -660,7 +660,7 @@ defmodule Omacus.Setup.Plan do
 
     resources =
       for resource <- resources(look),
-          resource.name not in made,
+          {resource.kind, resource.name} not in made,
           was = Map.get(before, {resource.kind, resource.name}, resource.now),
           was != resource.now,
           do:

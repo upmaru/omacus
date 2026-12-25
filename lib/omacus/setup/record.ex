@@ -19,6 +19,7 @@ defmodule Omacus.Setup.Record do
       "plan" => plan,
       # Names everything this run makes before it has its real name.
       "run" => Base.encode16(:crypto.strong_rand_bytes(16), case: :lower),
+      "mark" => Machine.mark(),
       "state" => "unfinished",
       "entries" => []
     }
@@ -77,6 +78,14 @@ defmodule Omacus.Setup.Record do
     end
   end
 
+  @doc "Whether the draft is from this run."
+  def draft_of?(run) do
+    with {:ok, %{type: :regular}} <- File.lstat(draft()),
+         {:ok, text} <- File.read(draft()),
+         do: String.contains?(text, run),
+         else: (_ -> false)
+  end
+
   defp ours?(stat) do
     stat.type == :regular and stat.uid == 0 and Bitwise.band(stat.mode, 0o022) == 0 and
       Local.parents?(Install.record(), 0)
@@ -84,8 +93,14 @@ defmodule Omacus.Setup.Record do
 
   defp decode({:ok, text}) do
     with {:ok,
-          %{"version" => @version, "run" => run, "state" => _, "entries" => entries} = record}
-         when is_binary(run) and is_list(entries) <- JSON.decode(text),
+          %{
+            "version" => @version,
+            "run" => run,
+            "mark" => mark,
+            "state" => _,
+            "entries" => entries
+          } = record}
+         when is_binary(run) and is_binary(mark) and is_list(entries) <- JSON.decode(text),
          true <- Enum.all?(entries, &match?(%{"kind" => _, "name" => _}, &1)),
          do: {:ok, record},
          else: (_ -> strange(Install.record()))

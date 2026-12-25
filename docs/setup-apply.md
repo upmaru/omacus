@@ -13,7 +13,7 @@ sudo omacus setup undo
 Setup stops without changing anything unless all of this is true:
 
 - It runs as root, from the installed package in `/usr/lib/omacus`. No option changes that, so a build in somebody's directory cannot set up the computer it is on. Setup does not install a package.
-- No other setup is running.
+- No other setup is running. See [below](#another-omacus-setup-is-running) if that is not true.
 - The plan still holds, and nothing in it is unknown. That includes the build and the version of the package.
 - The owner types `apply` and the first 16 characters of the plan's ID in a terminal. An approval counts for this run only and is not stored.
 - The plan still holds after the answer.
@@ -37,6 +37,8 @@ Something is removed only if it is still exactly what setup created: the same fi
 - **The account**, if `/var/lib/omacus` stays. Linux could give its ID, and so that directory, to another account.
 - **Everything**, if systemd cannot stop the service.
 
+Before it removes anything, undo waits for programs that the interrupted run had started, such as `useradd`. They carry a secret that only root can read, and the record has only its hash, so no other program can pass for one. A failed setup undoes only its own record. If it finds one from another setup, it leaves it and says so.
+
 `undo` does not touch a setup that finished. Removing Omacus is not possible yet. Neither is setting up again while anything of an earlier Omacus is there, including kept data in `/var/lib/omacus`.
 
 | Exit code | Meaning |
@@ -47,6 +49,18 @@ Something is removed only if it is still exactly what setup created: the same fi
 | 16 | Something is left. The message names it |
 | 17 | Not allowed here: not root, not the installed package, another setup is running, or `undo` of a finished setup. Nothing was changed |
 | 129–143 | Ended by a signal, and undone |
+
+### "Another omacus setup is running"
+
+Setup and undo hold a lock, so that two never run at once. The lock is a name in memory and is gone when the program ends, in whatever way. **Any local account can take that name** and so keep both from starting. It cannot change anything that way, or stop a setup that has begun.
+
+If the message stays although no setup is open anywhere, look up who has the name:
+
+```sh
+sudo ss --unix --all --processes | grep @omacus-setup
+```
+
+End that program, or restart the computer, and try again.
 
 ## Tests
 

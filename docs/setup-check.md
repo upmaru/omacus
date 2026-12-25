@@ -20,7 +20,7 @@ Each finding says what was found, whether it blocks setup, and why.
 | --- | --- | --- |
 | 0 | `suitable` | Every finding is `ok` |
 | 2 | | Wrong arguments |
-| 10 | `unsuitable` | At least one finding blocks setup |
+| 10 | `unsuitable` | At least one finding blocks setup. For a build for another architecture there is only a message, also with `--json` |
 | 11 | `unknown` | Nothing is known to block setup, but something could not be told |
 
 **An ordinary account gets `unknown` at best.** Incus lets only root list its storage pools and projects. Root gets a full answer from the same command.
@@ -51,6 +51,10 @@ The router is expected at `/run/exos-router/router.sock`, the path in the [ExOS 
 
 `ok` for the router does not say who answers there. The service checks that each time, and whether its account will be let in can only be checked once the account exists.
 
+## The wrong build
+
+A build contains its own Erlang, which does not start on another architecture. So `omacus` compares the two before it starts Erlang. **Every command and the service then stop with exit code 10**, name both architectures and change nothing.
+
 ## Why it changes nothing
 
 The check reads files, directory listings and file details below `/etc`, `/proc`, `/run`, `/sys` and `/var/lib`. It runs no other program and opens no socket. A connection to the Incus socket can start its daemon, and the same may be true of a router socket.
@@ -61,6 +65,7 @@ The check reads files, directory listings and file details below `/etc`, `/proc`
 | --- | --- |
 | `mise run check` | Every finding on invented x86-64 and ARM64 hosts, and on invented hosts as files |
 | `MIX_ENV=prod mix release`, then `test/setup.sh` | The release on invented hosts, as root and as an ordinary account, compared before and after: a supported one, and ones without Incus, with Incus stopped, and without a storage pool or a safe router path |
+| `MIX_ENV=prod mix release`, then `test/architecture.sh` | That everything in the release is for the architecture it names, and that every command and the service refuse another one and change nothing |
 
 `test/setup.sh` compares every file's details, every process and every Unix socket. A stand-in for Incus leaves a mark when anything connects to it. The time a file was last read is left out, because Linux may update it on any read. The script needs what [`test/accounts.sh`](status.md#checks) needs.
 

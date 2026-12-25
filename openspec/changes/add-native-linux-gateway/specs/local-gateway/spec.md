@@ -27,12 +27,29 @@ A headless service SHALL operate without a desktop session or central account. A
 
 The service SHALL accept requests to add, list and remove clients only on a socket of their own and only from root, as reported by Linux. The owner socket SHALL stay at version 1 of its contract and offer none of these. No code or credential SHALL be accepted in place of the check of the account.
 
+A name SHALL have at most one client or waiting code. Adding a name with a waiting code SHALL replace that code, and the command SHALL say so. Adding the name of a client SHALL be refused.
+
 Before it shows a code, the command SHALL say that agents under one account can use each other's credentials.
 
 #### Scenario: Owner adds a client
 
 - **WHEN** root adds a client with a name that no current client has
 - **THEN** the command says that agents under one account are not protected from each other, and shows one code
+
+#### Scenario: Name added twice before the exchange
+
+- **WHEN** root adds a name, and adds it again before the first code is exchanged
+- **THEN** the command says that the first code no longer works, only the second one gives a credential, and there is one client
+
+#### Scenario: Name of a client
+
+- **WHEN** root adds a name that a client has
+- **THEN** the command refuses, shows no code, and the client is unchanged
+
+#### Scenario: Name with a waiting code removed
+
+- **WHEN** root removes a name whose code is still waiting
+- **THEN** the code no longer works
 
 #### Scenario: Not root
 
@@ -116,7 +133,9 @@ The command SHALL write it to a file that belongs to the account that paired, wi
 
 ### Requirement: Client records
 
-The service SHALL give each client a random principal that is never used again, and SHALL send ExOS that principal and not the name. It SHALL store each change on the disk before it answers. It SHALL record the hour in which a client was last used, and write that at most once an hour for each client.
+The service SHALL give each client a random principal that is never used again, and SHALL send ExOS that principal and not the name. Adding a client SHALL be on the disk before the service answers. If it cannot be written, the service SHALL give no credential and the code stays used up.
+
+The service SHALL record the hour in which a client was last used, and write that at most once an hour for each client. This is the only write that may fail without refusing anything: the call goes on, and the log says that the time was not stored.
 
 A client SHALL have only the scopes `executions.read` and `executions.submit` and the permissions that root named when adding it. `executions.mutate` SHALL be refused.
 
@@ -135,6 +154,16 @@ A client SHALL have only the scopes `executions.read` and `executions.submit` an
 - **WHEN** a client makes many calls within one hour
 - **THEN** the service writes that hour once, and the list shows it also after the service was killed
 
+#### Scenario: Last used cannot be written
+
+- **WHEN** the disk is full at a client's first call in an hour
+- **THEN** the call goes on, the log says that the time was not stored, and the file is as it was before
+
+#### Scenario: New client cannot be written
+
+- **WHEN** the disk is full when a code is exchanged
+- **THEN** the exchange is refused, there is no new client, and the code does not work again
+
 #### Scenario: Damaged file
 
 - **WHEN** the file with the clients cannot be read as the service wrote it, or others can read or change it
@@ -147,7 +176,7 @@ A client SHALL have only the scopes `executions.read` and `executions.submit` an
 
 ### Requirement: Removal of a client
 
-Removing a client SHALL be on the disk before the service closes its connections and answers. After that the service SHALL refuse its credential, sign nothing for it and withhold results that arrive later.
+Removing a client SHALL be on the disk before the service closes its connections and answers. If it cannot be written, the service SHALL still close them and refuse the client for as long as it runs, and the command SHALL fail and say that the removal is not stored. After either the service SHALL refuse its credential, sign nothing for it and withhold results that arrive later.
 
 #### Scenario: Removed client
 
@@ -158,6 +187,11 @@ Removing a client SHALL be on the disk before the service closes its connections
 
 - **WHEN** root removes a client after its call was sent to ExOS and before the result arrives
 - **THEN** the client gets no result and its connection closes, while the receipt stays recorded and other clients go on
+
+#### Scenario: Removal cannot be written
+
+- **WHEN** the disk is full when root removes a client
+- **THEN** its connections close and its credential is refused until the service restarts, and the command fails and says that the removal has to be repeated
 
 #### Scenario: Two clients
 

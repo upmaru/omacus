@@ -97,6 +97,8 @@ sequenceDiagram
 
 The code has 128 random bits, lives for 10 minutes and works once. The service keeps only its SHA-256, in memory, so a restart ends it. It handles exchanges one after another and uses up the code before it creates the client. If two arrive at once, one gets a credential. If the answer is lost, nobody has the credential, and the owner removes the client and starts again.
 
+A name has at most one waiting code. If root adds the name again before the exchange, the new code replaces the old one, and the command says so. That helps an owner who lost the code. A name that a client already has is refused. Removing a name also ends its waiting code.
+
 Every failed exchange gets the same answer, whether the code is wrong, used or expired, or no code is waiting. The log does not say which either, because an agent may be able to read it.
 
 `omacus pair NAME` checks first that it can write the file and that there is none of that name. It then asks for the code, which is never an argument. The agent's configuration starts `omacus mcp --client NAME`. MCP offers only `search` and `execute`, so a code never goes through it.
@@ -118,7 +120,7 @@ It has 256 random bits. The service stores only its SHA-256, which is enough for
 
 #### What the service stores
 
-One file, `/var/lib/omacus/clients.json`, with mode 0600. Each change replaces it as a whole and is on the disk before the service answers. For each client it has the name, the account, the principal, the hash of the credential, the permissions, and when it was added, last used and removed.
+One file, `/var/lib/omacus/clients.json`, with mode 0600. Adding or removing a client replaces it as a whole and is on the disk before the service answers. For each client it has the name, the account, the principal, the hash of the credential, the permissions, and when it was added, last used and removed.
 
 - **The principal is random**, such as `client-` and 16 hex digits. ExOS gives grants and receipts to a principal. If it were the name, a new client with an old name would get the old one's. A removed client stays in the file without its hash, so its principal is never given out again.
 - **Last used is exact to the hour.** The service writes it at the first call in each hour, so at most once an hour for each client. If that write fails, the call goes on and the log says so.
@@ -140,7 +142,7 @@ Every client gets the scopes `executions.read` and `executions.submit`. The perm
 
 #### Removing a client
 
-The removal is on the disk before the connections of that client are closed. A result that arrives afterwards is withheld. ExOS may already have started the work, and that cannot be undone. The command says so, and names the principal whose grants in ExOS should go too.
+The removal is on the disk before the connections of that client are closed. If it cannot be written, for example because the disk is full, the service still closes them and refuses the client for as long as it runs. The command then fails and says that the client works again after a restart unless the removal is repeated. A result that arrives afterwards is withheld. ExOS may already have started the work, and that cannot be undone. The command says so, and names the principal whose grants in ExOS should go too.
 
 ## Risks / Trade-offs
 

@@ -20,12 +20,16 @@ run() {
 case "${1:-} ${2:-} ${3:-}" in
   "setup review "[!/-]* | "setup apply "[!/-]*)
     if [ $# = 3 ]; then
-      # The dot keeps a line break at the end of the name.
-      here=$(pwd -P 2>/dev/null && echo .) || {
-        echo "The current directory cannot be read. Name the plan with its whole path." >&2
-        exit 2
-      }
-      set -- "$1" "$2" "${here%??}/$3"
+      # The dot keeps a line break at the end of the name. Without a directory, dash
+      # prints an empty line and calls that a success.
+      here=$(pwd -P 2>/dev/null && echo .) || here=
+      case "$here" in
+        /*) set -- "$1" "$2" "${here%??}/$3" ;;
+        *)
+          echo "The current directory cannot be read. Name the plan with its whole path." >&2
+          exit 2
+          ;;
+      esac
     fi
     ;;
 esac

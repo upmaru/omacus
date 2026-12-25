@@ -22,8 +22,7 @@ Task 1.6: each CI run builds the service and the command on x86-64 and on ARM64 
 
 Task 1.5 is described in [docs/packages.md](../../../docs/packages.md). The definitions of both packages, the check before packaging and their tests are done with an invented desktop. [CI run 51824285445](https://github.com/upmaru/omacus/actions/runs/51824285445) passes on x86-64 and ARM64. **The names, the common version, `omacus-owner` and a separate package for shell integration are proposed, not decided.** Still open are:
 
-- The first reviewed desktop build. There is no pin yet, and without one no desktop package can be built.
-- A desktop for ARM64 Linux. There is no build of it, so ARM64 has only the package of the service.
+- The first reviewed desktop build for x86-64 and for ARM64. There is no pin for either yet, and without one no desktop package can be built. The libraries of the real ARM64 candidate have not been compared with the allowed list.
 - Installation on Omarchy, which is part of tasks 4.1 to 4.5.
 - The licenses of Omacus and the desktop app, and the texts for what is built into both.
 

@@ -5,10 +5,10 @@
 | Package | For | Contains |
 | --- | --- | --- |
 | `omacus` | x86-64, ARM64 | The service and the command in `/usr/lib/omacus`, and the link `/usr/bin/omacus` |
-| `omacus-desktop` | x86-64 | The optional desktop as `/usr/bin/omacus-desktop`, its menu entry, icon, license texts and pin |
+| `omacus-desktop` | x86-64, ARM64 | The optional desktop as `/usr/bin/omacus-desktop`, its menu entry, icon, license texts and pin |
 | `omacus-shell` | any | An optional widget for the Omarchy bar and an example of a shortcut, in `/usr/share/omacus-shell` |
 
-`omacus` needs no graphics library and never depends on the desktop. There is no desktop build for ARM64 Linux yet, so there is no package either.
+`omacus` needs no graphics library and never depends on the desktop.
 
 ## What installing does
 
@@ -57,7 +57,9 @@ Its [README](../packaging/omacus-shell/README.md) says how to turn it on and off
 
 ## The pin
 
-**Gap: `packaging/omacus-desktop/pin.json` does not exist yet.** Without it, no desktop package can be built. The first one needs its own review, and is never made from the files that it is there to check.
+Each architecture has a pin of its own, `packaging/omacus-desktop/pins/x86_64.json` and `pins/aarch64.json`. In the package it is `/usr/share/omacus-desktop/pin.json`.
+
+**Gap: neither exists yet.** Without a pin, no desktop package can be built for that architecture. The other one is not affected, and neither are the packages of the service and the widget. Each first pin needs its own review, and is never made from the files that it is there to check.
 
 | Field | Meaning |
 | --- | --- |
@@ -72,7 +74,10 @@ To add or change it:
 1. Take the archive and the manifest from a trusted CI build of a merged revision of the desktop app.
 2. Review the revision, and compare both digests with the record of that build.
 3. Compare the three texts in `packaging/omacus-desktop/licenses` with those of that revision.
-4. Change the pin in a pull request that names the build. `build.py` has the list of allowed libraries with their Arch packages. A new one needs a reason there.
+4. Compare the libraries that the manifest names with those that `build.py` allows, which has the Arch package of each. A new one needs a reason there.
+5. Change the pin in a pull request that names the build.
+
+**The libraries of the real ARM64 candidate have not been looked at.** The desktop app has built one in its CI since [`eab6a22`](https://github.com/upmaru/opsmaru-desktop/commit/eab6a22a799089547fd102a9d2098724d42b766c), with the same platform, protocol and archive format as for x86-64. So step 4 is due when its pin is reviewed. The same step must confirm that Arch Linux ARM has packages that provide them.
 
 The current texts are from revision [`835892a`](https://github.com/upmaru/opsmaru-desktop/tree/835892a63ee8fcd4d6f84072c1be0c8909233381/crates/workspace-ui/assets).
 
@@ -81,7 +86,7 @@ The current texts are from revision [`835892a`](https://github.com/upmaru/opsmar
 In this order, for the desktop:
 
 1. The digests of the archive and the manifest, before anything in them is read.
-2. The target, revision, version and platform.
+2. The target, revision, version and platform. A pin for another architecture is refused before the digests.
 3. That the archive is exactly one plain file, byte for byte. Extra entries, links, and other paths, modes or owners are refused.
 4. Every file in the program that the manifest lists. A missing, damaged or unlisted one is named.
 5. The libraries of the manifest against the pin and the allowed list, and the protocol.
@@ -102,7 +107,7 @@ At the end, all finished packages are read again and compared with what went int
 
 `test/shell.sh` runs in a headless compositor in a private namespace, with its own home, processes and network. It leaves the desktop of whoever runs it alone, and takes pictures if it gets the name of a new directory. There is no Hyprland, so the test only sees which window the widget asks for, and does not try the shortcut. In CI it runs on x86-64, in an Arch container with the shell of Omarchy 4.6.3. [CI run 51856977580](https://github.com/upmaru/omacus/actions/runs/51856977580) at `c38978bd` is the first with the finished widget.
 
-In `test/packages.sh`, empty packages stand in for those of the distribution. The tests with the invented desktop run on x86-64 only.
+In `test/packages.sh`, empty packages stand in for those of the distribution. The invented desktop is for the architecture of the computer that runs the tests, so CI covers both.
 
 [CI run 51824285445](https://github.com/upmaru/omacus/actions/runs/51824285445) passes on both architectures. The service needs the same libraries on each. [Arch Linux ARM](https://archlinuxarm.org/packages) lists packages with the same names that provide them, which was looked up by hand on 26 December 2026. Its dependencies behind those are not checked.
 
@@ -115,8 +120,7 @@ A release needs the OpenSSL that it was built with. The ones from the Ubuntu run
 
 ## Still open
 
-- The first reviewed desktop build and its pin.
-- A desktop for ARM64 Linux.
+- The first reviewed desktop build and its pin, for each architecture.
 - Installing, upgrading and rolling back on Omarchy, on both architectures.
 - The widget and the shortcut on a real desktop with Hyprland, a pointer and a screen reader.
 - **Licenses.** Omacus and the desktop app have none yet, so no package names one. The texts for what is built into them are missing too: Erlang, Elixir and Teals in the service, and the Rust libraries in the desktop.

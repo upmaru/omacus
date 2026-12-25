@@ -9,6 +9,16 @@ Omacus SHALL package a verified Linux client for each of x86-64 and ARM64 separa
 - **WHEN** the desktop archive fails its pinned digest, target, resource or protocol checks
 - **THEN** packaging fails without replacing the last compatible package pair
 
+#### Scenario: Pin for one architecture only
+
+- **WHEN** a desktop archive has been reviewed for one of x86-64 and ARM64 but not for the other
+- **THEN** the desktop is packaged for the first and refused for the second, which can still get its headless packages
+
+#### Scenario: Pin for the other architecture
+
+- **WHEN** the pin or the desktop program is for another architecture than the package
+- **THEN** packaging fails without replacing the last compatible package pair
+
 #### Scenario: Desktop removal
 
 - **WHEN** the owner removes only the desktop and shell components

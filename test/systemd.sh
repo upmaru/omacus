@@ -148,8 +148,8 @@ shown=$out
 [ "$(cd $key && stat -c '%n %U:%G %a' . *)" = ". omacus:omacus 700
 private.der omacus:omacus 600
 public omacus:omacus 600" ] || fail "$(ls -la $key)"
-for account in example other example-router; do
-  ! as $account cat $key/private.der >/dev/null 2>&1 || fail "$account can read the private part"
+for name in example other example-router; do
+  ! as $name cat $key/private.der >/dev/null 2>&1 || fail "$name can read the private part"
 done
 pass "the service makes its key, and other accounts see only the public part"
 

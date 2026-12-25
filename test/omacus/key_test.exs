@@ -168,8 +168,23 @@ defmodule Omacus.KeyTest do
           |> Enum.map(fn _ -> Task.async(fn -> Store.open(state) end) end)
           |> Task.await_many()
 
+        # The one that is later may find the name taken, or have lost its temporary directory
+        # to the other's cleaning. Both cannot fail.
+        assert Enum.any?(results, &match?({:ok, _}, &1)), inspect(results)
         assert {:ok, public} = Store.open(state)
-        for {:ok, other} <- results, do: assert(other == public)
+
+        for result <- results do
+          case result do
+            {:ok, other} ->
+              assert other == public
+
+            {:error, text} ->
+              assert text =~
+                       ~r"/installation-key: (file already exists|no such file or directory)\z" or
+                       text =~
+                         ~r"/\.installation-key-[0-9a-f]{16} could not be written to the disk\z"
+          end
+        end
       end
     end
 

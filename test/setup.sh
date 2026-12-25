@@ -41,4 +41,9 @@ sleep 0.2
 [ "$before" != "$(snapshot)" ] || fail "a connection goes unnoticed"
 pass "a connection would be noticed"
 
+# test/systemd.sh changes the computer it runs on. These variables alone must not start it.
+unchanged "the systemd checks" 1 env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash /test/systemd.sh
+[[ "$out" == "This changes the computer it runs on"* ]] || fail "the systemd checks: $out"
+pass "the systemd checks refuse to run outside of a CI runner"
+
 echo "$passed checks passed on $(uname -m)"

@@ -6,8 +6,6 @@ defmodule Omacus.Owner.Connection do
   alias Omacus.Health
   alias Omacus.Owner.Protocol
 
-  @version Mix.Project.config()[:version]
-
   @doc "Serve the connection until either side closes it. The caller owns the socket."
   def run(socket, opts) do
     times = %{
@@ -19,7 +17,7 @@ defmodule Omacus.Owner.Connection do
     # Keep little in the kernel, so a slow reader does not work through old statuses.
     _ = :socket.setopt(socket, {:socket, :sndbuf}, 4_096)
 
-    with :ok <- send_line(socket, Protocol.hello(@version), times),
+    with :ok <- send_line(socket, Protocol.hello(Omacus.Install.version()), times),
          :watch <- request(socket, "", now() + times.request) do
       state = %{socket: socket, target: opts[:target], times: times, health: Health.watch()}
       state |> Map.merge(%{timer: nil, input: nil}) |> listen() |> report()

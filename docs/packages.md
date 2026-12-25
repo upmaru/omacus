@@ -100,7 +100,7 @@ At the end, all finished packages are read again and compared with what went int
 | `test/shell.sh` | The widget in the real bar of Omarchy, with an invented command: every state in a dark and a light theme, commands that hang, fail, flood or are missing, the pointer, two monitors, a bar at the side, sleep, a locked session, and turning it off during a call |
 | `test/dependencies.sh` | That the service brings no graphics library or desktop through any dependency, with the real package lists of Arch for x86-64 |
 
-`test/shell.sh` runs in a headless compositor in a private namespace, with its own home, processes and network. It leaves the desktop of whoever runs it alone, and takes pictures if it gets the name of a new directory. There is no Hyprland, so the test only sees which window the widget asks for, and does not try the shortcut. In CI it runs on x86-64, in an Arch container with the shell of Omarchy 4.6.3.
+`test/shell.sh` runs in a headless compositor in a private namespace, with its own home, processes and network. It leaves the desktop of whoever runs it alone, and takes pictures if it gets the name of a new directory. There is no Hyprland, so the test only sees which window the widget asks for, and does not try the shortcut. In CI it runs on x86-64, in an Arch container with the shell of Omarchy 4.6.3. [CI run 51856977580](https://github.com/upmaru/omacus/actions/runs/51856977580) at `c38978bd` is the first with the finished widget.
 
 In `test/packages.sh`, empty packages stand in for those of the distribution. The tests with the invented desktop run on x86-64 only.
 

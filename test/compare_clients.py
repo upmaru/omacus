@@ -90,14 +90,16 @@ class Desktop:
         names = self.names()
         fact = lambda field: next((n[len(field) + 2:] for n in names if n.startswith(f"{field}: ")), None)
         spoken = next((n for n in names if "Freshness: " in n and ". " in n), "")
-        heading = fact("Connection")
-        report = {"heading": heading, "target": fact("Target"), "freshness": fact("Freshness"),
-                  "health": fact("Service health") or fact("Last known health")}
+        heading, freshness = fact("Connection"), fact("Freshness")
+        label = "Last known health" if freshness == "Stale" else "Service health"
+        report = {"heading": heading, "target": fact("Target"), "freshness": freshness, "health": fact(label)}
         words = [word for word, (_, reason) in WORDS.items() if spoken.endswith(f" {reason}")]
         if heading == "Connected" and not words:
             words = ["current"]
-        # Both the page and the announcement have to say it.
-        if len(words) != 1 or not spoken.startswith(f"{heading}. "):
+        # Both the page and the announcement have to say it. The announcement
+        # never names the target.
+        same = f"{heading}. {label}: {report['health']}. Freshness: {freshness}. "
+        if len(words) != 1 or not spoken.startswith(same):
             return {**report, "says": f"unknown: {spoken}"}
         return {**report, "says": words[0]}
 
@@ -194,6 +196,15 @@ def compare(name, desktop, wanted, seconds=15, differs=None):
     passed += 1
 
 
+def check(name, holds):
+    global passed
+    print(f"{'ok     ' if holds else 'DIFFERS'} {name}", flush=True)
+    if holds:
+        passed += 1
+    else:
+        findings.append(name)
+
+
 def directory():
     DIRECTORY.mkdir(exist_ok=True)
     os.chown(DIRECTORY, SERVICE, SERVICE)
@@ -258,6 +269,21 @@ def player(path, steps):
 
     while True:
         threading.Thread(target=serve, args=(listener.accept()[0],), daemon=True).start()
+
+
+def hear(path, health):
+    """Watch as a client. Say when it listens and when it hears `health`."""
+    with socket.socket(socket.AF_UNIX) as client:
+        client.connect(path)
+        lines = client.makefile("r")
+        lines.readline()
+        client.sendall(b'{"type":"watch"}\n')
+        lines.readline()
+        print("listening", flush=True)
+        while (line := lines.readline()) and json.loads(line)["health"] != health:
+            pass
+        print("heard", flush=True)
+        signal.pause()
 
 
 def instead(uid, path, owner, steps=()):
@@ -347,15 +373,26 @@ def changes():
     time.sleep(11)
     compare("another program in place of the router", app, "failed", 0)
     end(router, ROUTER_SOCKET)
+    # The service tells every connection about a change at once and repeats it
+    # after 10 seconds. Another listener shows when the app's silence begins.
+    listener = spawn(OWNER, sys.executable, "-I", __file__, "hear", SOCKET, "ready")
+    listener.stdout.readline()
     router = start_router()
-    compare("router available again", app, "ready", 25)
+    listener.stdout.readline()
+    heard = time.monotonic()
+    compare("router available again", app, "ready", 5)
 
     signal_service(signal.SIGSTOP)
-    # The command gives up after 10 seconds. The app hears a status every 10
-    # seconds and waits for 30, so it can notice after 20 at the earliest.
+    if time.monotonic() - heard > 9:
+        raise SystemExit("The service was frozen too late to know when the silence began")
+    end(listener)
+    # The command gives up after 10 seconds.
     compare("service frozen for 10 seconds", app, "lost", 0, differs=(
         "the app waits for 30 seconds of silence", {**app.last, "health": app.last["health"].lower()}))
-    compare("service frozen for 30 seconds", app, "lost", 40)
+    until("The app's report of the silence", lambda: app.report()["says"] != "current", 40)
+    waited = time.monotonic() - heard
+    check(f"the app waited {waited:.1f} seconds, 30 expected", 29 <= waited <= 33)
+    compare("service frozen for 30 seconds", app, "lost")
     signal_service(signal.SIGCONT)
     compare("service continues", app, "ready", 40)
 
@@ -416,5 +453,7 @@ if __name__ == "__main__":
         read()
     elif sys.argv[1:2] == ["play"]:
         player(sys.argv[2], json.loads(sys.argv[3]))
+    elif sys.argv[1:2] == ["hear"]:
+        hear(*sys.argv[2:])
     else:
         main({"conditions": conditions, "changes": changes, "scripted": scripted}[sys.argv[1]])

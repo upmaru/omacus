@@ -20,13 +20,14 @@ Build the service and CLI for x86-64 and ARM64 from the same revision and releas
 flowchart LR
     A[Paired agent] -->|MCP| G[Omacus service]
     C[Owner CLI] -->|Owner socket| G
+    O[Owner CLI with sudo] -->|Client socket for root| G
     D[Omacus desktop] -->|Owner socket| G
     G -->|Signed Unix socket request| R[ExOS router]
     R --> X[ExOS policy and execution]
     X --> J[Receipt and journal]
 ```
 
-Run an unprivileged systemd service. Desktop and CLI use a separate owner socket with OS access checks and verified peer identity. Pair each agent with an expiring single-use exchange and issue a revocable scoped credential. The owner can inspect the target, revoke a client and check service health without a desktop session. Use one agent MCP connection with `search` and `execute`.
+Run an unprivileged systemd service. Desktop and CLI use a separate owner socket with OS access checks and verified peer identity. It only shows status. The CLI manages clients over a third socket, only for root. Pair each agent with an expiring single-use exchange and issue a revocable scoped credential. The owner can inspect the target, revoke a client and check service health without a desktop session. Use one agent MCP connection with `search` and `execute`. [Decision 7](#7-pair-an-agent-as-root) has the details.
 
 ### 3. Bind the installation to one target
 
@@ -50,7 +51,102 @@ Omacus owns the Arch packages, dependencies, upgrades and rollback. The CLI and 
 
 Use native Wayland for the workspace. An embedded browser is unnecessary. An optional Quickshell plugin and Hyprland shortcut can open the trusted window. Expose only minimal status in the shell. Never place credentials, approvals or private task details there. The desktop can map the Omarchy palette to accessible theme colors and fall back to its own theme. Test without the plugin or a custom theme. Closing or uninstalling the desktop leaves the service, grants and running work intact.
 
+### 7. Pair an agent as root
+
+**Two parts are open until the maintainer decides: that pairing needs `sudo`, and how long a credential lives.** Both are written here as recommended.
+
+An agent usually runs under the owner's account, and Linux cannot tell the two apart. So the service cannot take a request from that account as the owner's decision, and a question in the terminal proves nothing, because the agent could answer it.
+
+| Socket in `/run/omacus` | Accepts | Offers |
+| --- | --- | --- |
+| `owner.sock` | The owner's account | Status, as in [version 1 of the owner contract](../publish-owner-contract/specs/owner-contract/spec.md), which stays unchanged |
+| `admin.sock` | Root | Adding, listing and removing clients |
+| `agent.sock` | The owner's account | Exchanging a code, and MCP with a credential |
+
+Each end checks the other's user ID before it reads anything. The commands of root check the path and the `omacus` account as they do for status, limit what they read and print only checked fields.
+
+#### Who may pair (open)
+
+| Option | Result |
+| --- | --- |
+| **`sudo`, on a socket for root** | **Recommended.** `sudo` asks for the password, and setup needs it already. The owner contract stays at version 1. |
+| polkit | Could ask in a window, but adds D-Bus, a policy file and a program that has to run to ask. Harder without a desktop. |
+| The owner socket | Every agent could pair and remove clients. It would also need version 2 of the owner contract, with new samples and a new desktop. |
+
+The documented command is `sudo -k omacus client add NAME`. With a command, `-k` [ignores a remembered password and does not remember the new one](https://www.sudo.ws/docs/man/sudo.man/#k). So pairing never leaves a password behind that an agent could use.
+
+**This does not stop an agent that can already become root.** That is the case if the account needs no password for `sudo`, or if an earlier `sudo` in the same terminal is still remembered, usually for five minutes. The agent would leave out `-k`. Omacus cannot prevent this, because such an agent could also change Omacus itself. The documentation says so, and advises not to start an agent in a terminal where `sudo` was just used.
+
+#### The exchange
+
+```mermaid
+sequenceDiagram
+    participant O as Owner
+    participant S as Omacus service
+    participant A as omacus pair
+    participant M as omacus mcp
+    O->>S: sudo -k omacus client add NAME
+    S-->>O: Code
+    O->>A: Enters the code
+    A->>S: Code
+    Note over S: Uses up the code, then stores the client
+    S-->>A: Credential
+    Note over A: Writes a file only this account can read
+    M->>S: Credential from that file, then MCP
+```
+
+The code has 128 random bits, lives for 10 minutes and works once. The service keeps only its SHA-256, in memory, so a restart ends it. It handles exchanges one after another and uses up the code before it creates the client. If two arrive at once, one gets a credential. If the answer is lost, nobody has the credential, and the owner removes the client and starts again.
+
+A name has at most one waiting code. If root adds the name again before the exchange, the new code replaces the old one, and the command says so. That helps an owner who lost the code. A name that a client already has is refused. Removing a name also ends its waiting code.
+
+Every failed exchange gets the same answer, whether the code is wrong, used or expired, or no code is waiting. The log does not say which either, because an agent may be able to read it.
+
+`omacus pair NAME` checks first that it can write the file and that there is none of that name. It then asks for the code, which is never an argument. The agent's configuration starts `omacus mcp --client NAME`. MCP offers only `search` and `execute`, so a code never goes through it.
+
+#### The credential
+
+It has 256 random bits. The service stores only its SHA-256, which is enough for a random value. The credential never appears in output, a log, an argument or the environment.
+
+`omacus pair` writes it below the home directory that the account list names, not the environment. The rules match those of the [installation key](../../../docs/installation-key.md): it belongs to the account, has mode 0600, and neither it nor its directory is a link or can be changed by others. It gets its name in one step, and an existing file is never replaced. `omacus mcp` refuses to use a file that breaks these rules.
+
+**Two agents under one account are not protected from each other.** Each can read the other's file and use its credential, and ExOS would then see the wrong client. Only separate Linux accounts could prevent that, and the first release has one. `omacus client add` says this before it shows the code, and so does the documentation.
+
+#### How long a credential lives (open)
+
+| Option | Result |
+| --- | --- |
+| **Until the owner removes the client** | **Recommended.** An agent that works unattended does not stop one day. The list shows when each client was last used. |
+| 90 days | Limits how long a forgotten or copied credential works. Every agent has to be paired again four times a year. |
+
+#### What the service stores
+
+One file, `/var/lib/omacus/clients.json`, with mode 0600. Adding or removing a client replaces it as a whole and is on the disk before the service answers. For each client it has the name, the account, the principal, the hash of the credential, the permissions, and when it was added, last used and removed.
+
+- **The principal is random**, such as `client-` and 16 hex digits. ExOS gives grants and receipts to a principal. If it were the name, a new client with an old name would get the old one's. A removed client stays in the file without its hash, so its principal is never given out again.
+- **Last used is exact to the hour.** The service writes it at the first call in each hour, so at most once an hour for each client. If that write fails, the call goes on and the log says so.
+- **A damaged file is not replaced.** No client is let in and none can be added, while status goes on. The log and `omacus client list` name the file and the way out below.
+
+##### Getting out of a damaged file
+
+Root decides this, because it **ends the access of every client**:
+
+1. Stop the service, move the file out of `/var/lib/omacus`, and start the service. Without a file there are no clients.
+2. Remove the grants in ExOS for every principal of this gateway. All of their clients are gone, also those that nobody can read in the file any more.
+3. Pair each agent again. It gets a new principal, which then needs its own grants.
+
+Do not put an old copy of the file back. Clients that were removed since would work again. A principal that was lost with the file is still never given out again, because each one is random and none is made from a name or a count.
+
+#### What a client may do
+
+Every client gets the scopes `executions.read` and `executions.submit`. The permission of an operation, such as `fixture.read`, has to be named with `--allow` when the client is added. ExOS shows and runs an operation only if the signed scopes have its permissions and a grant for the principal exists. So neither Omacus nor ExOS alone can widen what a client may do. `--allow` refuses `executions.mutate`, which ExOS requires for every write. To change the permissions, the owner removes the client and adds it again.
+
+#### Removing a client
+
+The removal is on the disk before the connections of that client are closed. If it cannot be written, for example because the disk is full, the service still closes them and refuses the client for as long as it runs. The command then fails and says that the client works again after a restart unless the removal is repeated. A result that arrives afterwards is withheld. ExOS may already have started the work, and that cannot be undone. The command says so, and names the principal whose grants in ExOS should go too.
+
 ## Risks / Trade-offs
+
+An agent that can become root can pair itself, and two agents under one account can use each other's credentials. Decision 7 explains why Omacus cannot prevent either.
 
 A local process may replace a socket or present stale credentials. Fail closed and expose a diagnostic to the owner. No native fallback runs when the router is down. A package upgrade may change service permissions. Repeat the socket and revocation checks after reboot and update.
 

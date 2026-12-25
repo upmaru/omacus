@@ -1,28 +1,48 @@
-#!/bin/sh
-# The owner's command. It never starts the service and leaves no files behind,
-# not even when it crashes.
+#!/bin/sh -p
+# The owner's command, which root runs too. It never starts the service and leaves no
+# files behind, not even when it crashes. With -p, Bash takes no functions from the
+# caller's environment.
 set -e
+PATH=/usr/bin:/bin
+export PATH
 umask 022
-self=$(readlink -f "$0")
-export ERL_CRASH_DUMP_BYTES=0
-# Ctrl-C ends the command instead of opening Erlang's menu.
-export ERL_FLAGS="${ERL_FLAGS:+$ERL_FLAGS }+Bd"
-omacusd=$(dirname "$self")/omacusd
-run='Omacus.CLI.main(System.argv())'
-unset OMACUS_RUN
-[ "${1:-} ${2:-}" = "setup apply" ] || exec "$omacusd" eval "$run" "$@"
+omacusd=$(dirname "$(readlink -f "$0")")/omacusd
+name=
+
+# Whoever chooses the caller's environment must not choose what runs here. So nothing is
+# passed on but the language.
+run() {
+  exec env -i PATH="$PATH" HOME=/ LANG="${LANG:-}" LC_ALL="${LC_ALL:-}" LC_CTYPE="${LC_CTYPE:-}" \
+    ERL_CRASH_DUMP_BYTES=0 OMACUS_RUN="$name" "$omacusd" eval 'Omacus.CLI.main(System.argv())' "$@"
+}
+
+# The file with the plan is still meant from the caller's directory.
+case "${1:-} ${2:-} ${3:-}" in
+  "setup review "[!/-]* | "setup apply "[!/-]*)
+    if [ $# = 3 ]; then
+      # The dot keeps a line break at the end of the name.
+      here=$(pwd -P 2>/dev/null && echo .) || {
+        echo "The current directory cannot be read. Name the plan with its whole path." >&2
+        exit 2
+      }
+      set -- "$1" "$2" "${here%??}/$3"
+    fi
+    ;;
+esac
+# Erlang would look for code in the caller's directory. env.sh does this for omacusd.
+cd /
+[ "${1:-} ${2:-}" = "setup apply" ] || run "$@"
 
 # A signal ends the command at once, so what it had created is removed here. The name
 # makes sure that it is not what another setup created. If this script ends as well,
 # the owner can still run `omacus setup undo`.
-OMACUS_RUN=$(tr -d - </proc/sys/kernel/random/uuid)
-export OMACUS_RUN
+name=$(tr -d - </proc/sys/kernel/random/uuid)
 record=/var/lib/omacus-setup.json
 trap : INT HUP TERM
 code=0
-"$omacusd" eval "$run" "$@" || code=$?
+(run "$@") || code=$?
 if [ "$code" -gt 128 ] && { [ -e "$record" ] || [ -e "$record.new" ]; }; then
   echo "Interrupted. Undoing what was done."
-  "$omacusd" eval "$run" setup undo || code=$?
+  (run setup undo) || code=$?
 fi
 exit "$code"

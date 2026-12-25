@@ -7,16 +7,14 @@ defmodule Omacus.Owner.Listener do
   """
   use GenServer
   require Logger
-  alias Omacus.{Local, Owner}
-
-  @directory "/run/omacus"
+  alias Omacus.{Install, Local, Owner}
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
   @impl true
   def init(opts) do
     Process.flag(:trap_exit, true)
-    directory = Keyword.get(opts, :directory, @directory)
+    directory = Keyword.get(opts, :directory, Install.runtime())
     path = Path.join(directory, "owner.sock")
 
     if Local.directory?(directory, [Local.own_uid()]) do

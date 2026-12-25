@@ -18,16 +18,19 @@ fi
 # The root filesystem belongs to this namespace's root, as on a real computer.
 # The host's own would appear to belong to nobody.
 mount -t tmpfs -o mode=755 tmpfs /mnt
-cp "$2" /mnt/test.sh
+cp -r "$3/test" /mnt/test
 cd /mnt
-mkdir -p usr proc dev etc opt run tmp var/lib
+mkdir -p host usr/lib proc dev etc opt run tmp var/lib
 for name in bin sbin lib lib64; do [ ! -e "/$name" ] || ln -s "usr/$name" "$name"; done
-mount --rbind /usr usr
+# /usr and /usr/lib are real directories here, and what is in them is the host's.
+mount --rbind /usr host
+for path in /usr/*; do [ "$path" = /usr/lib ] || ln -s "/host/${path##*/}" "usr/${path##*/}"; done
+find /usr/lib -mindepth 1 -maxdepth 1 -printf '/host/lib/%f\0' | xargs -0 ln -s -t usr/lib
 mount --rbind /dev dev
 mount -t proc proc proc
 mount --bind "$4" var/lib
 chmod 755 var/lib
 cp -r "$3/_build/prod/rel/omacusd" opt/omacusd
-chmod -R a+rX opt test.sh
+chmod -R a+rX opt test
 echo 'root:x:0:0::/:/bin/sh' >etc/passwd
-exec chroot . /usr/bin/env bash -c 'cd / && exec bash /test.sh inside'
+exec chroot . /usr/bin/env bash -c "cd / && exec bash /test/$(basename "$2") inside"

@@ -3,11 +3,9 @@ defmodule Omacus.Owner.Client do
   Reads the status once, after verifying the service. It never tries another
   endpoint. Options exist for tests. The command passes none.
   """
-  alias Omacus.Local
+  alias Omacus.{Install, Local}
   alias Omacus.Owner.Protocol
 
-  @directory "/run/omacus"
-  @account "omacus"
   @timeout 10_000
 
   @doc """
@@ -16,7 +14,7 @@ defmodule Omacus.Owner.Client do
   `:unreadable` or `:lost`.
   """
   def status(opts \\ []) do
-    directory = Keyword.get(opts, :directory, @directory)
+    directory = Keyword.get(opts, :directory, Install.runtime())
     path = Path.join(directory, "owner.sock")
     deadline = now() + Keyword.get(opts, :timeout, @timeout)
     own = Keyword.get_lazy(opts, :own_uid, &Local.own_uid/0)
@@ -31,7 +29,7 @@ defmodule Omacus.Owner.Client do
   end
 
   defp account(opts) do
-    with :error <- Keyword.get_lazy(opts, :service, fn -> Local.account(@account) end),
+    with :error <- Keyword.get_lazy(opts, :service, fn -> Local.account(Install.account()) end),
          do: {:error, :not_set_up}
   end
 

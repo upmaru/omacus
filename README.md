@@ -6,7 +6,15 @@ The first goal is to pair a client and complete one signed read over a protected
 
 ## Project status
 
-Planning only. Follow [open proposals](https://github.com/upmaru/omacus/pulls) and [active changes](openspec/changes). There is no installable release yet.
+There is no installable release yet. The first part of the service and command, [local status](docs/status.md), can be built and tested from this repository. Follow [open proposals](https://github.com/upmaru/omacus/pulls) and [active changes](openspec/changes) for the rest.
+
+## Development
+
+Tools are pinned in [mise.toml](mise.toml). Run `mise trust && mise install` once, then
+
+```sh
+mise run check
+```
 
 ## Working with OpenSpec
 

@@ -1,0 +1,5 @@
+#!/bin/sh
+# The owner's command. It reads the owner socket and never starts the service.
+set -e
+self=$(readlink -f "$0")
+exec "$(dirname "$self")/omacusd" eval 'Omacus.CLI.main(System.argv())' "$@"

@@ -1,0 +1,49 @@
+defmodule Omacus.CLI do
+  @moduledoc "The `omacus` command."
+
+  @usage """
+  Usage: omacus status [--json]
+
+  Shows the selected target and whether its service can reach ExOS.
+  """
+
+  # Exit codes are part of the command. Add new ones, never reuse one.
+  @failures %{
+    not_set_up: {3, "Omacus is not set up on this computer."},
+    not_running: {4, "The Omacus service is not running."},
+    unverified: {5, "Another program may be answering in place of the Omacus service."},
+    refused: {6, "This account is not the owner of this Omacus installation."},
+    unsupported: {7, "The Omacus service uses another protocol version. Update Omacus."},
+    unreadable: {8, "The Omacus service sent a reply that does not follow the contract."},
+    lost: {9, "The Omacus service did not answer."}
+  }
+
+  def main(args) do
+    {code, out, err} = run(args)
+    IO.write(out)
+    IO.write(:stderr, err)
+    System.halt(code)
+  end
+
+  @doc "Returns the exit code and what to print. A status that was read is a success, whatever it says."
+  def run(args, opts \\ [])
+  def run(["status"], opts), do: opts |> Omacus.Owner.Client.status() |> show(false)
+  def run(["status", "--json"], opts), do: opts |> Omacus.Owner.Client.status() |> show(true)
+  def run([help], _opts) when help in ["help", "--help", "-h"], do: {0, @usage, ""}
+  def run(_args, _opts), do: {2, "", @usage}
+
+  defp show({:ok, target, health}, true),
+    do: {0, JSON.encode!(%{target: target, health: health}) <> "\n", ""}
+
+  defp show({:ok, target, health}, false),
+    do: {0, "Target  #{target}\nHealth  #{health}: #{explain(health)}\n", ""}
+
+  defp show({:error, reason}, json?) do
+    {code, text} = Map.fetch!(@failures, reason)
+    {code, if(json?, do: JSON.encode!(%{error: reason}) <> "\n", else: ""), text <> "\n"}
+  end
+
+  defp explain("starting"), do: "the first check of the ExOS router has not finished"
+  defp explain("ready"), do: "the ExOS router answers"
+  defp explain("failed"), do: "the ExOS router cannot be used, see the service log"
+end

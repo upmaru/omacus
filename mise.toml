@@ -1,3 +1,13 @@
 [tools]
+elixir = "1.19.7-otp-28"
+erlang = "28.5.0.10"
 node = "22.17.1"
 "npm:@fission-ai/openspec" = "1.14.0"
+
+[tasks.check]
+description = "Format, compile without warnings, run the test suite and validate OpenSpec strictly"
+run = [
+  "mix format --check-formatted",
+  "MIX_ENV=test mix do compile --warnings-as-errors + test --warnings-as-errors",
+  "openspec validate --all --strict --no-interactive",
+]

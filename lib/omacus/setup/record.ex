@@ -89,9 +89,21 @@ defmodule Omacus.Setup.Record do
          else: (_ -> false)
   end
 
-  defp ours?(stat) do
-    stat.type == :regular and stat.uid == 0 and Bitwise.band(stat.mode, 0o022) == 0 and
-      Local.parents?(Install.record(), 0)
+  @doc """
+  Whether setup finished, for the service. Only `writer` may be able to change the record,
+  which is root outside of tests.
+  """
+  def complete?(path \\ Install.record(), writer \\ 0) do
+    with {:ok, stat} <- File.lstat(path),
+         true <- ours?(stat, path, writer),
+         {:ok, %{"state" => "complete"}} <- decode(File.read(path)),
+         do: true,
+         else: (_ -> false)
+  end
+
+  defp ours?(stat, path \\ Install.record(), writer \\ 0) do
+    stat.type == :regular and stat.uid == writer and Bitwise.band(stat.mode, 0o022) == 0 and
+      Local.parents?(path, writer)
   end
 
   defp decode({:ok, text}) do

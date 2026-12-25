@@ -87,8 +87,8 @@ ready() { # name. The service says so itself, to its owner.
   fail "$1: not ready"
 }
 
-"$command" setup plan --target exos-example-1 --owner example --json >"$work/plan.json" ||
-  fail "no plan: $("$command" setup plan --target exos-example-1 --owner example 2>&1 || true)"
+"$command" setup plan --target exos-example-1 --domain example.internal --owner example --json >"$work/plan.json" ||
+  fail "no plan: $("$command" setup plan --target exos-example-1 --domain example.internal --owner example 2>&1 || true)"
 id=$(python3 -Ic 'import json,sys; print(json.load(open(sys.argv[1]))["id"][:16])' "$work/plan.json")
 apply() { python3 -I "$work/answer.py" "apply $id\n" -- "$command" setup apply "$work/plan.json"; }
 before=$(state)
@@ -121,6 +121,8 @@ wait $! || true
 grep -q '"unfinished"' $record || fail "killed: setup had finished, $(cat "$work/out")"
 touch $go
 ready "killed"
+sleep 3
+[ -z "$(ls -A /var/lib/omacus)" ] || fail "killed: an unfinished setup has $(ls -A /var/lib/omacus)"
 rm $go
 mv $program.real $program
 expect "killed" 0 "$gone" "$command" setup undo
@@ -135,6 +137,21 @@ systemctl list-dependencies --plain multi-user.target | grep -q "$unit" || fail 
 verified=$(systemd-analyze verify /etc/systemd/system/$unit 2>&1) || true
 ! grep -i omacus <<<"$verified" >&2 || fail "systemd objects to the unit"
 pass "the service runs, answers its owner and starts with the computer"
+
+key=/var/lib/omacus/installation-key
+published() { # name. The public part that the service shows, in `out`.
+  for _ in $(seq 60); do [ -e /run/omacus/installation-key.json ] && break; sleep 0.5; done
+  expect "$1" 0 '"host_id":"exos-example-1"' as example "$command" key --json
+}
+published "setup"
+shown=$out
+[ "$(cd $key && stat -c '%n %U:%G %a' . *)" = ". omacus:omacus 700
+private.der omacus:omacus 600
+public omacus:omacus 600" ] || fail "$(ls -la $key)"
+for name in example other example-router; do
+  ! as $name cat $key/private.der >/dev/null 2>&1 || fail "$name can read the private part"
+done
+pass "the service makes its key, and other accounts see only the public part"
 
 # Every program of the service, as Linux sees it.
 programs() {
@@ -151,6 +168,12 @@ wrong = [name for name, right in {
     "NoNewPrivs": status["NoNewPrivs"].strip() == "1",
     **{cap: int(status[cap], 16) == 0 for cap in ("CapInh", "CapPrm", "CapEff", "CapAmb")},
 }.items() if not right]
+# A core or crash dump would have the installation key in it.
+[core] = [line.split()[-3:-1] for line in open(f"/proc/{pid}/limits") if line.startswith("Max core file size")]
+if core != ["0", "0"]:
+    sys.exit(f"{status['Name'].strip()}: may write a core dump, {core}")
+if b"ERL_CRASH_DUMP_BYTES=0" not in open(f"/proc/{pid}/environ", "rb").read().split(b"\0"):
+    sys.exit(f"{status['Name'].strip()}: may write a crash dump")
 if wrong:
     sys.exit(f"{status['Name'].strip()}: " + ", ".join(f"{name} is {status[name].strip()}" for name in wrong))
 PY
@@ -158,7 +181,7 @@ PY
 }
 [ -n "$(cat /sys/fs/cgroup/system.slice/$unit/cgroup.procs)" ] || fail "the service has no programs"
 programs || fail "a program of the service has other rights"
-pass "every program has the service's account, the router's group and no other rights"
+pass "every program has the service's account, the router's group, no other rights and no dumps"
 
 expect "another account" 6 refused as other "$command" status --json
 expect "root" 6 refused "$command" status --json
@@ -191,23 +214,34 @@ service python3 -Ic 'import socket; socket.socket(socket.AF_UNIX).connect("/run/
 pass "the service has its own directories and the router, but not Incus"
 
 directory=$(stat -c '%i %U:%G %a' /var/lib/omacus)
+parts=$(sha256sum $key/*)
 kept() { # name
   [ "$(stat -c '%i %U:%G %a' /var/lib/omacus)" = "$directory" ] && [ "$(cat /var/lib/omacus/probe)" = kept ] ||
     fail "$1: /var/lib/omacus is not as it was"
+  [ "$(sha256sum $key/*)" = "$parts" ] || fail "$1: another key"
+}
+again() { # name. The service runs again, with the same data and key.
+  ready "$1"
+  kept "$1"
+  published "$1"
+  [ "$out" = "$shown" ] || fail "$1: it shows another key"
 }
 main=$(prop MainPID)
 kill -KILL "$main"
 for _ in $(seq 100); do [ "$(prop NRestarts)" = 1 ] && break; sleep 0.1; done
 [ "$(prop NRestarts)" = 1 ] || fail "not started again after a crash"
-ready "a crash"
+again "a crash"
 [ "$(prop MainPID)" != "$main" ] || fail "a crash: the same program"
 programs || fail "a crash: a program has other rights"
-kept "a crash"
-pass "systemd starts the service again after a crash"
+# This signal makes Erlang write a crash dump, unless that is turned off.
+kill -USR1 "$(prop MainPID)"
+for _ in $(seq 100); do [ "$(prop NRestarts)" = 2 ] && break; sleep 0.1; done
+again "an Erlang crash"
+[ -z "$(find / -xdev -name 'erl_crash.dump*' -user omacus 2>/dev/null)" ] || fail "an Erlang crash left a dump"
+pass "systemd starts the service again after a crash, with the same key and no dump"
 
 systemctl restart $unit || fail "restart failed"
-ready "a restart"
-kept "a restart"
+again "a restart"
 pass "a restart keeps the service's data"
 
 SECONDS=0
@@ -220,7 +254,7 @@ took=$SECONDS
 kept "a stop"
 expect "a stopped service" 4 not_running as example "$command" status --json
 systemctl start $unit || fail "start failed"
-ready "a start"
+again "a start"
 pass "stops within $((took + 1)) seconds, leaves nothing running and starts again"
 
 expect "undo of a finished setup" 17 "cannot be undone" "$command" setup undo

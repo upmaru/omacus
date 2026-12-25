@@ -45,7 +45,13 @@ defmodule Omacus.ApplyTest do
   end
 
   test "a plan cannot be applied from here, whoever calls the code" do
-    input = %{target: "exos-example-1", owner: "example", router: Omacus.Setup.Host.router()}
+    input = %{
+      target: "exos-example-1",
+      domain: "example.internal",
+      owner: "example",
+      router: Omacus.Setup.Host.router()
+    }
+
     observe = fn router, paths -> {Map.put(host(), :router, router), details(paths)} end
     {:ok, plan} = Omacus.Setup.Plan.make(input, observe: observe)
     assert {:error, "the omacus package is not installed" <> _, _} = Apply.run(plan)

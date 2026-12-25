@@ -8,8 +8,16 @@ defmodule Omacus.MixProject do
       elixir: "~> 1.19",
       elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       start_permanent: Mix.env() == :prod,
+      # ExOS prescribes Teals for the installation key. Only that uses it, so nothing of it
+      # is started: it would bring clients for the web.
+      deps: [{:teals, "0.3.0", runtime: false}],
       # The release script is the service. `bin/omacus` is the owner's command.
-      releases: [omacusd: [applications: [omacus: :permanent], include_executables_for: [:unix]]]
+      releases: [
+        omacusd: [
+          applications: [omacus: :permanent, teals: :load],
+          include_executables_for: [:unix]
+        ]
+      ]
     ]
   end
 

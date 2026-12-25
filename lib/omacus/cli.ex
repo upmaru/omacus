@@ -1,17 +1,20 @@
 defmodule Omacus.CLI do
   @moduledoc "The `omacus` command."
+  alias Omacus.Key.Export
   alias Omacus.Owner.Client
   alias Omacus.Setup.Record
 
   @usage """
   Usage: omacus status [--json]
+         omacus key [--json]
          omacus setup check [--json] [--router PATH]
-         omacus setup plan --target ID [--owner ACCOUNT] [--router PATH] [--json]
+         omacus setup plan --target ID --domain NAME [--owner ACCOUNT] [--router PATH] [--json]
          omacus setup review FILE
          omacus setup apply FILE
          omacus setup undo
 
   status        Shows the selected target and whether its service can reach ExOS.
+  key           Shows the public part of the installation key for whoever runs ExOS.
   setup check   Says whether Omacus can be set up on this computer.
   setup plan    Shows what setup would change.
   setup review  Checks a plan saved with --json again and asks you to approve it.
@@ -30,7 +33,11 @@ defmodule Omacus.CLI do
     refused: {6, "This account is not the owner of this Omacus installation."},
     unsupported: {7, "The Omacus service uses another protocol version. Update Omacus."},
     unreadable: {8, "The Omacus service sent a reply that does not follow the contract."},
-    lost: {9, "The Omacus service did not answer."}
+    lost: {9, "The Omacus service did not answer."},
+    no_key:
+      {18,
+       "The Omacus service has no installation key to show. If setup has only just finished, " <>
+         "try again in a few seconds. Otherwise the log of the service says why."}
   }
 
   def main(args) do
@@ -46,6 +53,8 @@ defmodule Omacus.CLI do
   def run(args, opts \\ [])
   def run(["status"], opts), do: opts |> Client.status() |> show(false)
   def run(["status", "--json"], opts), do: opts |> Client.status() |> show(true)
+  def run(["key"], opts), do: opts |> Export.read() |> show_key(false)
+  def run(["key", "--json"], opts), do: opts |> Export.read() |> show_key(true)
   def run([help], _opts) when help in ["help", "--help", "-h"], do: {0, @usage, ""}
 
   def run(["setup" | args], opts) do
@@ -60,7 +69,32 @@ defmodule Omacus.CLI do
   defp show({:ok, target, health}, false),
     do: {0, "Target  #{target}\nHealth  #{health}: #{explain(health)}\n", ""}
 
-  defp show({:error, reason}, json?) do
+  defp show({:error, reason}, json?), do: failed(reason, json?)
+
+  defp show_key({:ok, document}, true), do: {0, JSON.encode!(document) <> "\n", ""}
+
+  defp show_key({:ok, %{"gateways" => [gateway]} = document}, false) do
+    text = """
+    Whoever runs ExOS adds this to "gateways" in its seed:
+
+    #{JSON.encode!(gateway)}
+
+    The seed should already have these:
+
+      host_id  #{document["host_id"]}
+      domain   #{document["domain"]}
+      targets  #{Enum.join(document["targets"], ", ")}, and maybe others
+
+    Add to the seed that is there. Replacing all of it would end the trust in every other
+    gateway. Trust alone allows nothing. That takes grants, which are a separate step in ExOS.
+    """
+
+    {0, text, ""}
+  end
+
+  defp show_key({:error, reason}, json?), do: failed(reason, json?)
+
+  defp failed(reason, json?) do
     {code, text} = Map.fetch!(@failures, reason)
     {code, if(json?, do: JSON.encode!(%{error: reason}) <> "\n", else: ""), text <> "\n"}
   end

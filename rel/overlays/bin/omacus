@@ -1,7 +1,7 @@
 #!/bin/sh -p
 # The owner's command, which root runs too. It never starts the service and leaves no
-# files behind, not even when it crashes. With -p, Bash takes no functions from the
-# caller's environment.
+# files behind. env.sh makes sure of that for a crash. With -p, Bash takes no functions
+# from the caller's environment.
 set -e
 PATH=/usr/bin:/bin
 export PATH
@@ -13,7 +13,7 @@ name=
 # passed on but the language.
 run() {
   exec env -i PATH="$PATH" HOME=/ LANG="${LANG:-}" LC_ALL="${LC_ALL:-}" LC_CTYPE="${LC_CTYPE:-}" \
-    ERL_CRASH_DUMP_BYTES=0 OMACUS_RUN="$name" "$omacusd" eval 'Omacus.CLI.main(System.argv())' "$@"
+    OMACUS_RUN="$name" "$omacusd" eval 'Omacus.CLI.main(System.argv())' "$@"
 }
 
 # The file with the plan is still meant from the caller's directory.

@@ -20,6 +20,7 @@ fi
 # The host's own would appear to belong to nobody.
 mount -t tmpfs -o mode=755 tmpfs /mnt
 cp -r "$3/test" /mnt/test
+[ ! -e "$3/_build/disk.so" ] || cp "$3/_build/disk.so" /mnt/test/disk.so
 cd /mnt
 mkdir -p host usr/lib proc dev etc opt run tmp var/lib
 for name in bin sbin lib lib64; do [ ! -e "/$name" ] || ln -s "usr/$name" "$name"; done

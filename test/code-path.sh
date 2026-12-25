@@ -26,10 +26,11 @@ stand_ins() { $release/bin/omacusd eval 'Code.eval_file("/test/support/stand_ins
 stand_ins omacus $release/lib/omacus-*/ebin
 stand_ins elixir $release/lib/{elixir,logger}-*/ebin
 stand_ins erlang $release/lib/{kernel,stdlib,crypto,compiler,sasl}-*/ebin
-for kind in omacus elixir erlang; do
+stand_ins library $release/lib/{teals,rustler_precompiled}-*/ebin
+for kind in omacus elixir erlang library; do
   [ "$(find $planted/$kind -name '*.beam' | wc -l)" -gt 10 ] || fail "no stand-ins for $kind"
 done
-"$command" setup plan --target exos-example-1 --owner example --json >/tmp/plan.json ||
+"$command" setup plan --target exos-example-1 --domain example.internal --owner example --json >/tmp/plan.json ||
   fail "no plan: $(cat /tmp/plan.json)"
 cp /tmp/plan.json $planted/erlang/plan.json
 chmod -R a+rX $planted
@@ -41,6 +42,10 @@ for kind in omacus elixir erlang; do
   out=$(cd $planted/$kind && /opt/unsafe/bin/omacusd eval 'Omacus.CLI.main(System.argv())' help 2>&1) || true
   [[ "$out" == *PLANTED* ]] || fail "the stand-ins for $kind would not run: $out"
 done
+for module in Teals.MLDSA65 RustlerPrecompiled; do
+  out=$(cd $planted/library && /opt/unsafe/bin/omacusd eval "$module.module_info()" 2>&1) || true
+  [[ "$out" == *PLANTED* ]] || fail "the stand-in for $module would not run: $out"
+done
 pass "stand-ins for modules of Omacus, Elixir and Erlang run where nothing prevents it"
 
 # The same command has to do the same as in a directory without them.
@@ -50,12 +55,12 @@ result() { # account, command...
   echo "exit $code"
 }
 commands=("help" "status" "status --json" "setup check" "setup check --json" "setup review /tmp/plan.json"
-  "setup apply /tmp/plan.json" "setup undo" "setup plan --target exos-example-1 --owner example" "nothing")
+  "setup apply /tmp/plan.json" "setup undo" "setup plan --target exos-example-1 --domain example.internal --owner example" key "key --json" "nothing")
 for account in 0 1000; do
   for words in "${commands[@]}"; do
     # shellcheck disable=SC2086
     wanted=$(cd / && result $account $command $words)
-    for kind in omacus elixir erlang; do
+    for kind in omacus elixir erlang library; do
       # shellcheck disable=SC2086
       out=$(cd $planted/$kind && result $account $command $words)
       [ "$out" = "$wanted" ] || fail "account $account, omacus $words, beside stand-ins for $kind: $out"
@@ -140,23 +145,37 @@ out=$(cd /tmp/gone && rmdir /tmp/gone && result 0 $command setup review plan.jso
 [ "$(grep -Ev 'getcwd: cannot access parent directories|: getcwd\(\) failed: ' <<<"$out")" = $'The current directory cannot be read. Name the plan with its whole path.\nexit 2' ] || fail "a directory that is gone: $out"
 pass "a directory that is closed or gone does not matter to the other commands"
 
-# The service, started by hand from the worst directory. The unit names its own.
-echo 'omacus:x:102:102::/:/usr/bin/nologin' >>/etc/passwd
+# The service, started by hand from the worst directory. The unit names its own. It loads
+# the library for the key only when it makes or reads one, so setup has finished here.
+service=102
+echo "omacus:x:$service:$service::/:/usr/bin/nologin" >>/etc/passwd
 mkdir -p /etc/omacus
-echo '{"version":1,"owner_uid":1000,"target":"exos-example-1","router":{"socket":"/run/exos-router/router.sock","uid":951}}' \
+echo '{"version":1,"owner_uid":1000,"target":"exos-example-1","domain":"example.internal","router":{"socket":"/run/exos-router/router.sock","uid":951}}' \
   >/etc/omacus/service.json
-for kind in omacus elixir erlang; do
-  install -d -o 102 -g 102 -m 755 /run/omacus
-  (cd $planted/$kind && as 102 $release/bin/omacusd start >/tmp/log 2>&1) &
-  for _ in $(seq 100); do [ -S /run/omacus/owner.sock ] && break; sleep 0.1; done
-  out=$(as 1000 $command status --json 2>&1) || fail "the service beside stand-ins for $kind: $out, $(cat /tmp/log)"
-  pid=$(pgrep -u 102 beam.smp)
+echo "{\"version\":1,\"run\":\"$(printf '0%.0s' {1..32})\",\"mark\":\"\",\"state\":\"complete\",\"entries\":[]}" \
+  >/var/lib/omacus-setup.json
+start() { # directory, release
+  rm -rf /run/omacus /var/lib/omacus
+  install -d -o $service -g $service -m 755 /run/omacus
+  install -d -o $service -g $service -m 700 /var/lib/omacus
+  (cd "$1" && as $service "$2/bin/omacusd" start >/tmp/log 2>&1) &
+}
+start $planted/library /opt/unsafe
+wait $! || true
+grep -q PLANTED /tmp/log || fail "the service would not load the library from its directory: $(cat /tmp/log)"
+for kind in omacus elixir erlang library; do
+  start $planted/$kind $release
+  for _ in $(seq 100); do [ -e /run/omacus/installation-key.json ] && break; sleep 0.1; done
+  for words in "status --json" "key --json"; do
+    # shellcheck disable=SC2086
+    out=$(as 1000 $command $words 2>&1) || fail "omacus $words, service beside stand-ins for $kind: $out, $(cat /tmp/log)"
+  done
+  pid=$(pgrep -u $service beam.smp)
   [ "$(readlink "/proc/$pid/cwd")" = / ] || fail "the service runs in $(readlink "/proc/$pid/cwd")"
   ! grep -q PLANTED /tmp/log || fail "$(cat /tmp/log)"
   kill "$pid"
-  while pgrep -u 102 beam.smp >/dev/null; do sleep 0.1; done
-  rm -rf /run/omacus
+  while pgrep -u $service beam.smp >/dev/null; do sleep 0.1; done
 done
-pass "the service does not run in the directory it is started from"
+pass "the service loads nothing from the directory it is started from, not even the library for the key"
 
 echo "$passed checks passed on $(uname -m)"

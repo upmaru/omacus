@@ -36,7 +36,7 @@ defmodule Omacus.Setup.Plan do
              "can start it, so omacus setup apply asks you about that separately."
 
   @doc """
-  Look at the computer and make a plan for `target`, `owner` and `router`.
+  Look at the computer and make a plan for `target`, `domain`, `owner` and `router`.
 
   Returns `{:ok, plan}`, or `{:error, result, findings, problems}` when setup
   could not work or too little is known to say what it would do.
@@ -58,7 +58,7 @@ defmodule Omacus.Setup.Plan do
   @doc """
   Look again. Returns `{:ok, plan}` if everything the plan depends on is as it
   was, and `{:stale, changes}` if not. `old` is a decoded plan and not trusted:
-  only its target, owner and router are used, and the rest is compared.
+  only its target, domain, owner and router are used, and the rest is compared.
   """
   def again(old, opts \\ []) do
     with {:ok, input} <- input(old) do
@@ -100,12 +100,12 @@ defmodule Omacus.Setup.Plan do
            plan
        )
        when is_binary(id) and is_list(findings) and is_list(resources) do
-    with %{"target" => target, "owner" => %{"name" => owner}, "router" => %{"socket" => router}} <-
-           plan,
-         :ok <- valid(target, owner, router),
+    with %{"target" => target, "domain" => domain} <- plan,
+         %{"owner" => %{"name" => owner}, "router" => %{"socket" => router}} <- plan,
+         :ok <- valid(target, domain, owner, router),
          true <- Enum.all?(findings, &match?(%{"check" => _, "result" => _}, &1)),
          true <- Enum.all?(resources, &match?(%{"kind" => _, "name" => _, "now" => _}, &1)) do
-      {:ok, %{target: target, owner: owner, router: router}}
+      {:ok, %{target: target, domain: domain, owner: owner, router: router}}
     else
       _ -> :error
     end
@@ -114,10 +114,13 @@ defmodule Omacus.Setup.Plan do
   defp input(_), do: :error
 
   @doc "Whether these can be planned for at all, before anything is looked at."
-  def valid(target, owner, router) do
+  def valid(target, domain, owner, router) do
     cond do
       not Protocol.target?(target) ->
         {:error, "The target is not an ExOS host ID."}
+
+      not Config.domain?(domain) ->
+        {:error, "--domain needs the routing domain in the seed of ExOS, in lower case."}
 
       not (plain?(owner) and not String.contains?(owner, [":", " "])) ->
         {:error, "The owner is not an account name."}
@@ -368,6 +371,7 @@ defmodule Omacus.Setup.Plan do
       version: @version,
       result: result,
       target: look.input.target,
+      domain: look.input.domain,
       owner: %{name: look.input.owner, uid: uid},
       router: %{socket: look.input.router, uid: router},
       build: %{version: Install.version(), machine: machine(look)},
@@ -455,7 +459,7 @@ defmodule Omacus.Setup.Plan do
         name: Install.config(),
         mode: "0644",
         content: config(look),
-        why: "Names the owner, the target and the router."
+        why: "Names the owner, the target, its routing domain and the router."
       }),
       Map.merge(service, %{
         kind: "directory",
@@ -481,7 +485,8 @@ defmodule Omacus.Setup.Plan do
         name: Install.runtime(),
         mode: "0755",
         why:
-          "Holds the owner socket. systemd makes it when the service starts and removes it after."
+          "Holds the owner socket, and the public part of the installation key for every account " <>
+            "to read. systemd makes it when the service starts and removes it after."
       })
     ]
 
@@ -593,6 +598,7 @@ defmodule Omacus.Setup.Plan do
       "version" => 1,
       "owner_uid" => uid,
       "target" => look.input.target,
+      "domain" => look.input.domain,
       "router" => %{"socket" => look.input.router, "uid" => router}
     }
 
@@ -621,6 +627,7 @@ defmodule Omacus.Setup.Plan do
     RuntimeDirectoryMode=0755
     StateDirectory=#{Path.basename(Install.state())}
     StateDirectoryMode=0700
+    LimitCORE=0
     NoNewPrivileges=yes
     ProtectSystem=strict
     ProtectHome=yes
@@ -648,7 +655,9 @@ defmodule Omacus.Setup.Plan do
           []
       end ++
       [
-        "ExOS gets no new trust. An installation key and any grant need a separate step.",
+        "The service makes an installation key once setup has finished. Only its account and " <>
+          "root can read the private part. ExOS gets no new trust. Whoever runs ExOS adds the key there, " <>
+          "and grants what it may do, in separate steps.",
         "The service gets no access to Incus."
       ]
   end

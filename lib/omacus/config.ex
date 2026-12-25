@@ -1,13 +1,13 @@
 defmodule Omacus.Config do
   @moduledoc """
-  The choices setup recorded: who owns this installation, the selected target
-  and the router that serves it. A change needs a restart, which also makes
-  every client verify the service again.
+  The choices setup recorded: who owns this installation, the selected target,
+  its routing domain and the router that serves it. A change needs a restart,
+  which also makes every client verify the service again.
   """
   import Bitwise
   alias Omacus.Local
 
-  defstruct [:owner_uid, :target, :router]
+  defstruct [:owner_uid, :target, :router, :domain]
 
   @doc """
   Read the file written by setup. `own_uid` is the account the service runs as.
@@ -56,6 +56,7 @@ defmodule Omacus.Config do
   def build(doc, own_uid) do
     owner = doc["owner_uid"]
     target = doc["target"]
+    domain = doc["domain"]
 
     cond do
       own_uid == 0 ->
@@ -70,11 +71,23 @@ defmodule Omacus.Config do
       not Omacus.Owner.Protocol.target?(target) ->
         {:error, "target is not an ExOS host ID"}
 
+      # Only publishing the key needs it.
+      not (is_nil(domain) or domain?(domain)) ->
+        {:error, "domain is not an ExOS routing domain"}
+
       true ->
         with {:ok, router} <- router(doc["router"]) do
-          {:ok, %__MODULE__{owner_uid: owner, target: target, router: router}}
+          {:ok, %__MODULE__{owner_uid: owner, target: target, router: router, domain: domain}}
         end
     end
+  end
+
+  @doc "Whether ExOS accepts this as its routing domain."
+  def domain?(domain) do
+    label = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+
+    is_binary(domain) and byte_size(domain) <= 253 and
+      domain =~ ~r/\A#{label}(\.#{label})*\z/
   end
 
   defp router(%{"socket" => "/" <> _ = path, "uid" => uid}) when is_integer(uid) and uid >= 0,

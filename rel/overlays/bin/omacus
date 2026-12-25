@@ -2,8 +2,22 @@
 # The owner's command. It never starts the service and leaves no files behind,
 # not even when it crashes.
 set -e
+umask 022
 self=$(readlink -f "$0")
 export ERL_CRASH_DUMP_BYTES=0
 # Ctrl-C ends the command instead of opening Erlang's menu.
 export ERL_FLAGS="${ERL_FLAGS:+$ERL_FLAGS }+Bd"
-exec "$(dirname "$self")/omacusd" eval 'Omacus.CLI.main(System.argv())' "$@"
+omacusd=$(dirname "$self")/omacusd
+run='Omacus.CLI.main(System.argv())'
+[ "${1:-} ${2:-}" = "setup apply" ] || exec "$omacusd" eval "$run" "$@"
+
+# A signal ends the command at once, so what it had created is removed here. If this
+# script ends as well, the owner can still run `omacus setup undo`.
+trap : INT HUP TERM
+code=0
+"$omacusd" eval "$run" "$@" || code=$?
+if [ "$code" -gt 128 ] && { [ -e /var/lib/omacus-setup.json ] || [ -e /var/lib/omacus-setup.json.new ]; }; then
+  echo "Interrupted. Undoing what was done."
+  "$omacusd" eval "$run" setup undo || code=$?
+fi
+exit "$code"

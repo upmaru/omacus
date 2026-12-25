@@ -7,13 +7,17 @@ defmodule Omacus.CLI do
          omacus setup check [--json] [--router PATH]
          omacus setup plan --target ID [--owner ACCOUNT] [--router PATH] [--json]
          omacus setup review FILE
+         omacus setup apply FILE
+         omacus setup undo
 
   status        Shows the selected target and whether its service can reach ExOS.
   setup check   Says whether Omacus can be set up on this computer.
   setup plan    Shows what setup would change.
   setup review  Checks a plan saved with --json again and asks you to approve it.
+  setup apply   Asks you to approve a saved plan and then makes its changes.
+  setup undo    Removes what an interrupted setup created.
 
-  No setup command changes anything. This version cannot install Omacus.
+  Only apply and undo change anything. Both need root and the installed package.
   """
 
   # Exit codes are part of the command. Add new ones, never reuse one. Those from

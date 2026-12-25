@@ -42,6 +42,7 @@ defmodule Omacus.PlanTest do
     for {kind, name, owner, mode} <- [
           {"directory", "/etc/omacus", "root", "0755"},
           {"file", "/etc/omacus/service.json", "root", "0644"},
+          {"file", "/var/lib/omacus-setup.json", "root", "0644"},
           {"directory", "/var/lib/omacus", "omacus", "0700"},
           {"directory", "/run/omacus", "omacus", "0755"},
           {"file", "/etc/systemd/system/omacus.service", "root", "0644"}
@@ -145,6 +146,9 @@ defmodule Omacus.PlanTest do
           {computer(%{groups: {:ok, "omacus:x:960:\n"}}), "group omacus"},
           {computer(%{}, %{"/etc/omacus" => {:ok, directory()}}), "/etc/omacus exists"},
           {computer(%{}, %{"/var/lib/omacus" => {:ok, directory()}}), "/var/lib/omacus exists"},
+          {computer(%{}, %{Install.record() => {:ok, directory()}}), "Omacus was set up already"},
+          {computer(%{}, %{(Install.record() <> ".new") => {:ok, directory()}}),
+           "omacus setup undo removes what it created"},
           {computer(%{}, %{"/usr/lib/omacus" => {:ok, directory()}}), "/usr/lib/omacus exists"},
           {computer(%{}, %{"/usr/lib/systemd/system/omacus.service.d" => {:ok, directory()}}),
            "/usr/lib/systemd/system/omacus.service.d exists"},
@@ -268,7 +272,7 @@ defmodule Omacus.PlanTest do
     assert {0, out, ""} = review(plan, observe, answer)
     assert out =~ "You approved plan #{id}, and it still holds."
 
-    assert out =~ "Nothing was changed. This version of Omacus cannot apply a plan"
+    assert out =~ "Nothing was changed, and your approval is not kept."
     assert_received {:read, text}
     assert text =~ "type: approve #{id}\n"
 

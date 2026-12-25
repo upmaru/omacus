@@ -33,4 +33,6 @@ chmod 755 var/lib
 cp -r "$3/_build/prod/rel/omacusd" opt/omacusd
 chmod -R a+rX opt test
 echo 'root:x:0:0::/:/bin/sh' >etc/passwd
+# Scripts that change a computer look for this first. See test/support/host.sh.
+touch invented-computer
 exec chroot . /usr/bin/env bash -c "cd / && exec bash /test/$(basename "$2") inside"

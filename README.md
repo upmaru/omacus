@@ -6,7 +6,7 @@ The first goal is to pair a client and complete one signed read over a protected
 
 ## Project status
 
-There is no installable release yet. The first parts of the service and command, [local status](docs/status.md), a read-only [setup check](docs/setup-check.md) and a [setup plan](docs/setup-plan.md) to review, can be built and tested from this repository. Follow [open proposals](https://github.com/upmaru/omacus/pulls) and [active changes](openspec/changes) for the rest.
+There is no installable release yet. The first parts of the service and command, [local status](docs/status.md), a read-only [setup check](docs/setup-check.md), a [setup plan](docs/setup-plan.md) to review and [setup](docs/setup-apply.md) itself, can be built and tested from this repository. Follow [open proposals](https://github.com/upmaru/omacus/pulls) and [active changes](openspec/changes) for the rest.
 
 ## Development
 

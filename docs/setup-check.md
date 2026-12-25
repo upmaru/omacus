@@ -1,6 +1,6 @@
 # Setup check
 
-`omacus setup check` says whether Omacus can be set up on this computer. It changes nothing and asks for nothing. It covers the inspection in [design decision 1](../openspec/changes/add-native-linux-gateway/design.md#1-start-with-a-reviewed-local-installation). If nothing blocks setup, [`omacus setup plan`](setup-plan.md) shows what it would change. Setup itself does not exist yet.
+`omacus setup check` says whether Omacus can be set up on this computer. It changes nothing and asks for nothing. It covers the inspection in [design decision 1](../openspec/changes/add-native-linux-gateway/design.md#1-start-with-a-reviewed-local-installation). If nothing blocks setup, [`omacus setup plan`](setup-plan.md) shows what it would change. [`omacus setup apply`](setup-apply.md) makes those changes.
 
 ```sh
 omacus setup check

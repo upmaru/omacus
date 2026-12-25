@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Stands in for systemd in test/apply.sh, which cannot have a real one. It knows only
+# what setup uses, and is no evidence for the unit itself.
+set -eu
+loaded=/run/invented-systemd
+session=/run/invented-systemd.session
+# Every program of the service, also while it still starts and has no account yet.
+service() { # pgrep or pkill, options...
+  [ -e $session ] || return 1
+  "$@" -s "$(cat $session)" || "$@" -u omacus 2>/dev/null
+}
+value() { sed -n "s/^$1=//p" "$loaded"; }
+echo "$*" >>/tmp/systemctl.log
+[ ! -e "/tmp/broken-$1" ] || { echo "$1 is broken" >&2; exit 1; }
+case "$*" in
+  daemon-reload)
+    rm -f $loaded
+    [ ! -e /etc/systemd/system/omacus.service ] || cp /etc/systemd/system/omacus.service $loaded ;;
+  "start omacus.service")
+    [ -e $loaded ] || { echo "Unit omacus.service not found." >&2; exit 5; }
+    user=$(value User)
+    install -d -o "$user" -g "$user" -m "$(value RuntimeDirectoryMode)" "/run/$(value RuntimeDirectory)"
+    [ ! -e /tmp/broken-service ] || exit 0
+    setsid setpriv --reuid "$user" --regid "$user" --clear-groups env -i PATH="$PATH" HOME=/ LANG=C.UTF-8 \
+      $(value ExecStart) >/tmp/service.log 2>&1 </dev/null &
+    echo $! >$session ;;
+  "stop omacus.service")
+    [ -e $loaded ] || { echo "Unit omacus.service not loaded." >&2; exit 5; }
+    while service pkill -TERM; do sleep 0.1; done
+    rm -rf /run/omacus $session ;;
+  "show --property=ActiveState --value omacus.service")
+    if service pgrep >/dev/null; then echo active; else echo inactive; fi ;;
+  "reset-failed omacus.service") ;;
+  *) echo "unexpected: $*" >&2; exit 64 ;;
+esac

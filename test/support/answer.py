@@ -1,14 +1,18 @@
 """Runs a command in a terminal of its own and answers its question.
 
-  answer.py ANSWER [--first COMMAND] -- COMMAND...
+  answer.py ANSWER [--first COMMAND | --then ^C|SIGNAL] -- COMMAND...
 
 ANSWER is typed as it is, with \\n for Enter, ^C and ^D. `--first` runs before the
-answer is typed. Exits like the command, or with 128 and the signal that ended it.
+answer is typed. `--then` presses Ctrl-C or sends a signal to every program in the
+terminal shortly after setup began to make changes. Exits like the command, or with 128 and the signal that ended it.
 """
 import os, pty, select, signal, subprocess, sys, time
 
 split = sys.argv.index("--")
-answer, first, command = sys.argv[1], sys.argv[3:split], sys.argv[split + 1:]
+answer, command = sys.argv[1], sys.argv[split + 1:]
+option = sys.argv[2:split] or [None]
+first = option[1:] if option[0] == "--first" else []
+then = option[1] if option[0] == "--then" else None
 keys = answer.replace("\\n", "\n").replace("^C", "\x03").replace("^D", "\x04").encode()
 
 pid, terminal = pty.fork()
@@ -33,6 +37,13 @@ while time.time() < end:
         if first:
             subprocess.run(first, check=True)
         os.write(terminal, keys)
+    if then and b"Applying." in seen:
+        time.sleep(0.6)
+        if then == "^C":
+            os.write(terminal, b"\x03")
+        else:
+            os.killpg(os.tcgetpgrp(terminal), getattr(signal, "SIG" + then))
+        then = None
 else:
     os.kill(pid, signal.SIGKILL)
 sys.stdout.write(seen.decode().replace("\r\n", "\n"))

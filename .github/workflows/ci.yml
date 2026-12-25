@@ -39,3 +39,5 @@ jobs:
         run: test/accounts.sh
       - name: Check that the setup check changes nothing
         run: test/setup.sh
+      - name: Check that plans change nothing and stale ones are refused
+        run: test/plan.sh

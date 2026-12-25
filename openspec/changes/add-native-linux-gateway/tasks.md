@@ -2,9 +2,11 @@
 
 Task 1.1 is described in [docs/setup-check.md](../../../docs/setup-check.md). [CI run 51750028267](https://github.com/upmaru/omacus/actions/runs/51750028267) compares the snapshots on x86-64 and ARM64 with invented hosts. Running the check on isolated hosts is part of task 4.1.
 
+Task 1.2 is described in [docs/setup-plan.md](../../../docs/setup-plan.md) and passes on x86-64 with invented hosts. It stays open until the same checks pass on ARM64 in CI.
+
 - [x] 1.1 Document the isolated x86-64 and ARM64 Omarchy baselines and build a read-only preflight. Compare before and after snapshots for supported and missing prerequisites.
 - [ ] 1.2 Render an owner-reviewed setup plan with resource ownership and revalidation. Test cancellation and stale target rejection with zero mutations.
-- [ ] 1.3 Provision the approved service identity, protected directories and systemd unit. Inject failure at each step and verify owned changes unwind without disturbing unrelated infrastructure.
+- [ ] 1.3 Provision the approved service identity, protected directories and systemd unit. Inject failure at each step and verify owned changes unwind without disturbing unrelated infrastructure. Before the final approval, ask the owner separately whether setup may query Incus for projects without instances, because connecting can start its daemon, and show the answer with the plan.
 - [ ] 1.4 Provision an installation key and document public trust setup and separate grants. Test service-only key access, restart and denial without grants.
 - [ ] 1.5 Define separate Arch desktop and optional shell packages for x86-64 and ARM64. Check each pinned archive digest, resources, target, runtime libraries and owner contract. Exercise rejection cases and prove a headless install pulls no desktop dependencies.
 - [ ] 1.6 Build the service and CLI for x86-64 and ARM64 from one revision. Run the automated tests on both and verify setup refuses a build for the wrong architecture before changing the host.

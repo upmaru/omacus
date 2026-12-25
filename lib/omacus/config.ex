@@ -52,7 +52,8 @@ defmodule Omacus.Config do
     end
   end
 
-  defp build(doc, own_uid) do
+  @doc "The rules for a decoded file. Setup applies them before there is an own account."
+  def build(doc, own_uid) do
     owner = doc["owner_uid"]
     target = doc["target"]
 

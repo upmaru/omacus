@@ -1,0 +1,207 @@
+defmodule Omacus.Setup.Command do
+  @moduledoc """
+  The `omacus setup` commands. They look and ask, and never change anything.
+  """
+  alias Omacus.Local
+  alias Omacus.Setup.{Check, Host, Plan}
+
+  # A plan is a few kilobytes.
+  @max_file 1_000_000
+
+  @results %{
+    suitable: {0, "Omacus can be set up on this computer."},
+    unsuitable: {10, "Omacus cannot be set up on this computer yet."},
+    unknown: {11, "Could not tell whether Omacus can be set up on this computer."}
+  }
+
+  @doc "Returns the exit code and what to print, or `:usage`."
+  def run(["check" | args], opts) do
+    case OptionParser.parse(args, strict: [json: :boolean, router: :string]) do
+      {given, [], []} -> with_router(given, &check(&1, given[:json], opts))
+      _ -> :usage
+    end
+  end
+
+  def run(["plan" | args], opts) do
+    options = [json: :boolean, router: :string, target: :string, owner: :string]
+
+    case OptionParser.parse(args, strict: options) do
+      {given, [], []} -> with_router(given, &plan(&1, given, opts))
+      _ -> :usage
+    end
+  end
+
+  def run(["review", path], opts) when binary_part(path, 0, 1) != "-", do: review(path, opts)
+  def run(_, _), do: :usage
+
+  defp with_router(given, fun) do
+    router = Keyword.get(given, :router, Host.router())
+
+    if String.starts_with?(router, "/"),
+      do: fun.(router),
+      else: {2, "", "--router needs an absolute path.\n"}
+  end
+
+  defp check(router, json?, opts) do
+    findings = opts |> Keyword.put(:router, router) |> Host.facts() |> Check.findings()
+    report(Check.result(findings), findings, [], json?)
+  end
+
+  defp plan(router, given, opts) do
+    with {:ok, owner} <- owner(given[:owner], opts),
+         :ok <- Plan.valid(given[:target], owner, router) do
+      case Plan.make(%{target: given[:target], owner: owner, router: router}, opts) do
+        {:ok, plan} ->
+          {code, _} = @results[plan.result]
+          {code, if(given[:json], do: JSON.encode!(plan) <> "\n", else: show(plan)), ""}
+
+        {:error, result, findings, problems} ->
+          report(result, findings, problems, given[:json])
+      end
+    else
+      {:error, text} -> {2, "", text <> "\n"}
+    end
+  end
+
+  # Root acts for someone else, and must say for whom.
+  defp owner(nil, opts) do
+    uid = Keyword.get_lazy(opts, :own_uid, &Local.own_uid/0)
+
+    case uid != 0 && Plan.account_name(uid, opts) do
+      name when is_binary(name) -> {:ok, name}
+      _ -> {:error, "--owner needs the name of the account that will own this installation."}
+    end
+  end
+
+  defp owner(name, _), do: {:ok, name}
+
+  defp review(path, opts) do
+    ask = Keyword.get(opts, :ask, &ask/1)
+
+    with {:ok, old} <- load(path),
+         {:ok, plan} <- Plan.again(old, opts),
+         {:known, _, true} <- {:known, plan, plan.result == :suitable},
+         phrase = "approve #{Plan.short(plan)}",
+         {:answer, _, true} <-
+           {:answer, plan, ask.(show(plan) <> prompt(phrase)) == phrase <> "\n"},
+         # Something may have changed while the owner was reading.
+         {:ok, _} <- Plan.again(old, opts) do
+      {0,
+       "\nYou approved plan #{Plan.short(plan)}, and it still holds.\n" <>
+         "Nothing was changed. This version of Omacus cannot apply a plan, and does not " <>
+         "keep your approval.\n", ""}
+    else
+      {:known, plan, _} ->
+        {11, show(plan),
+         "This plan cannot be approved, because not everything is known. Root can see more. " <>
+           "Nothing was changed.\n"}
+
+      {:answer, _, _} ->
+        {13, "", "\nNot approved. Nothing was changed.\n"}
+
+      {:stale, changes} ->
+        {12, "",
+         "This plan no longer holds. Nothing was changed.\n" <>
+           Enum.map_join(changes, &"  #{Check.printable(&1)}\n") <> "Make a new plan.\n"}
+
+      _ ->
+        {14, "", "#{Check.printable(path)} is not a plan saved with omacus setup plan --json.\n"}
+    end
+  end
+
+  defp load(path) do
+    with {:ok, %{type: :regular, size: size}} when size <= @max_file <- File.stat(path),
+         {:ok, text} <- File.read(path),
+         {:ok, %{} = plan} <- JSON.decode(text),
+         do: {:ok, plan},
+         else: (_ -> :error)
+  end
+
+  defp prompt(phrase),
+    do: "\nTo approve exactly this plan, type: #{phrase}\nAnything else is a no: "
+
+  # Without a terminal at both ends nobody has read the plan. An answer cut off by
+  # the end of input has no line break, so it does not count either.
+  defp ask(text) do
+    terminal = :io.getopts()
+
+    if is_list(terminal) && terminal[:stdin] && terminal[:stdout] do
+      IO.write(text)
+      IO.gets("")
+    else
+      IO.write(:stderr, "A plan can only be approved in a terminal.\n")
+      :no_terminal
+    end
+  end
+
+  defp report(result, findings, problems, json?) do
+    {code, text} = Map.fetch!(@results, result)
+    problems = for {_, problem} <- problems, do: Check.printable(problem)
+
+    if json? do
+      extra = if problems == [], do: %{}, else: %{problems: problems}
+      {code, JSON.encode!(Map.merge(%{result: result, findings: findings}, extra)) <> "\n", ""}
+    else
+      problems = if problems == [], do: "", else: "\nNo plan can be made:\n" <> list(problems)
+      {code, Enum.map_join(findings, &finding/1) <> problems <> "\n" <> text <> "\n", ""}
+    end
+  end
+
+  defp finding(%{check: check, result: result, found: found, why: why}) do
+    name = check |> to_string() |> String.replace("_", " ")
+    "#{String.pad_trailing(to_string(result), 9)}#{name}: #{found}\n         #{why}\n"
+  end
+
+  defp show(plan) do
+    {known, unknown} = Enum.split_with(plan.findings, &(&1.result == :ok))
+    by = Enum.group_by(plan.resources, & &1.action)
+
+    """
+    Setup plan #{Plan.short(plan)}. Nothing has been changed.
+
+    Target  #{plan.target}
+    Owner   #{plan.owner.name}, account #{plan.owner.uid}
+    Router  #{plan.router.socket}, account #{plan.router.uid}
+    Build   Omacus #{plan.build.version} for #{plan.build.machine}
+    """ <>
+      if(unknown == [],
+        do: "",
+        else:
+          "\nNOT KNOWN, so this plan cannot be approved:\n" <> Enum.map_join(unknown, &finding/1)
+      ) <>
+      "\nOmacus would create and own:\n" <>
+      Enum.map_join(by["create"], &resource/1) <>
+      "\nExists already and stays as it is:\n" <>
+      Enum.map_join(by["keep"], &"  #{&1.kind} #{&1.name} (#{&1.now})\n") <>
+      "\nMust stay absent, because systemd would use it to change the unit:\n" <>
+      Enum.map_join(by["absent"], &"  #{&1.name}\n") <>
+      "\nTrust:\n" <>
+      list(plan.trust) <>
+      "\nWhat this plan cannot tell:\n" <>
+      list(plan.limits) <>
+      "\nThe setup check found:\n" <>
+      Enum.map_join(known, &"  #{String.replace(to_string(&1.check), "_", " ")}: #{&1.found}\n")
+  end
+
+  defp resource(resource) do
+    detail =
+      case resource do
+        %{to: to} -> " -> #{to}"
+        %{owner: owner, group: group, mode: mode} -> ", #{owner}:#{group}, mode #{mode}"
+        %{shell: shell} -> ", group #{resource.group}, home #{resource.home}, shell #{shell}"
+        %{path: path} -> " #{resource.version} in #{path}"
+        _ -> ""
+      end
+
+    content =
+      for line <- lines(resource[:content]),
+          do: "      | #{line}\n"
+
+    "  #{resource.kind} #{resource.name}#{detail}\n    #{resource.why}\n#{content}"
+  end
+
+  defp lines(nil), do: []
+  defp lines(text), do: text |> String.trim_trailing("\n") |> String.split("\n")
+
+  defp list(texts), do: Enum.map_join(texts, &"  - #{&1}\n")
+end

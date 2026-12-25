@@ -1,48 +1,12 @@
 defmodule Omacus.SetupTest do
   use ExUnit.Case, async: true
   import Omacus.Fixture
+  import Omacus.InventedHost, only: [host: 0, host: 1]
   alias Omacus.CLI
   alias Omacus.Setup.{Check, Host}
 
   @router "/run/exos-router/router.sock"
-  @listening "Num RefCount Protocol Flags Type St Inode Path\n" <>
-               "0: 00000002 00000000 00010000 0001 01 98 /var/lib/incus/unix.socket\n" <>
-               "0: 00000002 00000000 00010000 0001 01 99 #{@router}\n"
-
-  # An invented host on which every fact is as it should be.
-  defp host(machine \\ "x86_64") do
-    directory = %{type: :directory, mode: 0o40755, uid: 0}
-
-    %{
-      build: "#{machine}-unknown-linux-gnu",
-      machine: {:ok, machine <> "\n"},
-      distribution: {:ok, ~s(NAME="Omarchy"\nID=omarchy\nID_LIKE=arch\nVERSION_ID="4.0.0"\n)},
-      systemd: {:ok, directory},
-      kernel: {:ok, "6.12.0-example\n"},
-      controllers: {:ok, "cpuset cpu io memory pids\n"},
-      namespaces: {:ok, ~w(cgroup ipc mnt net pid time user uts)},
-      user_namespaces: {:ok, "1000\n"},
-      seccomp: {:ok, "kill_process errno allow\n"},
-      security_modules: {:ok, "capability,landlock,yama\n"},
-      mounts: {:ok, "/dev/sda / ext4 rw,relatime 0 0\n"},
-      state_directories: [{"/var", {:ok, directory}}, {"/var/lib", {:ok, directory}}],
-      packages: {:ok, ~w(bash-5.3-1 incus-7.7.0-1 incus-ui-1.0-1)},
-      incus_service: {:ok, "populated 1\nfrozen 0\n"},
-      pools: {:ok, ["example"]},
-      containers: {:ok, ~w(one other-project_two)},
-      virtual_machines: {:ok, ["other-project_three"]},
-      bridges: {:ok, ["examplebr0"]},
-      accounts: {:ok, "root:x:0:0::/:/bin/sh\nexample:x:1000:1000::/:/bin/sh\n"},
-      router: @router,
-      router_socket: {:ok, %{type: :other, mode: 0o140660, uid: 950}},
-      router_parents: [
-        {"/", {:ok, directory}},
-        {"/run", {:ok, directory}},
-        {"/run/exos-router", {:ok, %{directory | uid: 950}}}
-      ],
-      sockets: {:ok, @listening}
-    }
-  end
+  @listening Omacus.InventedHost.listening()
 
   defp judge(facts) do
     findings = Check.findings(facts)

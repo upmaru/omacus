@@ -1,6 +1,6 @@
 # Setup
 
-`omacus setup apply` makes the changes of a [plan](setup-plan.md), after the owner has approved exactly that plan. `omacus setup undo` removes what an interrupted setup created. **There is no omacus package yet, so nobody can use either outside of tests.**
+`omacus setup apply` makes the changes of a [plan](setup-plan.md), after the owner has approved exactly that plan. `omacus setup undo` removes what an interrupted setup created. **No [omacus package](packages.md) is published yet, so nobody can use either outside of tests.**
 
 ```sh
 sudo omacus setup plan --target exos-example-1 --domain example.internal --owner example --json > plan.json

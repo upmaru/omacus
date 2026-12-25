@@ -21,6 +21,7 @@ fi
 mount -t tmpfs -o mode=755 tmpfs /mnt
 cp -r "$3/test" /mnt/test
 [ ! -e "$3/_build/disk.so" ] || cp "$3/_build/disk.so" /mnt/test/disk.so
+[ ! -e "$3/_build/packages" ] || cp -r "$3/_build/packages" /mnt/test/packages
 cd /mnt
 mkdir -p host usr/lib proc dev etc opt run tmp var/lib
 for name in bin sbin lib lib64; do [ ! -e "/$name" ] || ln -s "usr/$name" "$name"; done

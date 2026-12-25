@@ -1,0 +1,22 @@
+# The service and the command. build.py starts this after it has checked the release,
+# and sets the variables. Omacus itself has no license yet, so none is named here.
+#
+# There is no unit file, account or configuration in it, and no install script. `omacus
+# setup` creates the first three after the owner has approved them, and refuses to work
+# with a unit that is there already.
+pkgname=omacus
+pkgver=${OMACUS_VERSION:?}
+pkgrel=${OMACUS_RELEASE_NUMBER:?}
+pkgdesc='Omacus service and command for ExOS, without a desktop'
+arch=(x86_64 aarch64)
+url='https://github.com/upmaru/omacus'
+# The scripts of the release and `omacus setup` use the first ones.
+depends=(bash coreutils gawk grep sed shadow systemd ${OMACUS_LIBRARIES:?})
+provides=("omacus-owner=${OMACUS_OWNER_PROTOCOL:?}")
+
+package() {
+  install -d "$pkgdir"/usr/{bin,lib}
+  cp -r "${OMACUS_RELEASE:?}" "$pkgdir/usr/lib/omacus"
+  chmod -R u=rwX,go=rX "$pkgdir/usr/lib/omacus"
+  ln -s ../lib/omacus/bin/omacus "$pkgdir/usr/bin/omacus"
+}

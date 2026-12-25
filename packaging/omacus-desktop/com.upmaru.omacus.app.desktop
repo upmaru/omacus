@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Omacus
+Comment=See the target and health of the local Omacus service
+Exec=omacus-desktop
+Icon=com.upmaru.omacus.app
+Terminal=false
+Categories=System;Monitor;

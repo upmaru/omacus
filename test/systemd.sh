@@ -102,13 +102,27 @@ chmod 755 /usr/lib/omacus/bin/omacusd
 same "a service that cannot start"
 pass "undoes everything when the service cannot start"
 
-# Setup and its wrapper end at once when the service has just started.
+# Setup and its wrapper end at once while the service starts. Until then the service is
+# held back, so that setup cannot finish, however slow this script is.
+program=/usr/lib/omacus/bin/omacusd
+go=/run/example-go
+mv $program $program.real
+cat >$program <<SH
+#!/bin/sh
+if [ "\$1" = start ]; then until [ -e $go ]; do sleep 0.1; done; fi
+exec $program.real "\$@"
+SH
+chmod 755 $program
 apply >"$work/out" 2>&1 &
 for _ in $(seq 400); do [ "$(prop ActiveState)" != active ] || break; sleep 0.05; done
 pkill -KILL -f "setup apply $work/plan.json" || true
 wait $! || true
 [ "$(prop ActiveState)" = active ] || fail "killed: the service did not start, $(cat "$work/out")"
-grep -q '"unfinished"' $record || fail "killed: too late, setup had finished"
+grep -q '"unfinished"' $record || fail "killed: setup had finished, $(cat "$work/out")"
+touch $go
+ready "killed"
+rm $go
+mv $program.real $program
 expect "killed" 0 "$gone" "$command" setup undo
 same "killed"
 pass "undo stops a running service and removes everything"

@@ -124,13 +124,12 @@ defmodule Omacus.ServiceTest do
     serve(context)
     socket = watch(context.directory)
     assert %{"type" => "status"} = next(socket)
-    before = File.lstat!(path).inode
     stop_supervised!(:service)
     refute File.exists?(path)
     assert :closed = Enum.find(Stream.repeatedly(fn -> next(socket) end), &(&1 == :closed))
 
     serve(context, target: "exos-example-2")
-    assert File.lstat!(path).inode != before
+    assert Local.socket?(path, Local.own_uid())
     Process.delete(:buffer)
     assert next_status(watch(context.directory))["target"] == "exos-example-2"
   end

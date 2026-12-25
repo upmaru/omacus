@@ -16,7 +16,7 @@ defmodule Omacus.MixProject do
   # Tests start the parts they need with their own paths and accounts.
   def application do
     if Mix.env() == :test,
-      do: [extra_applications: [:logger]],
-      else: [mod: {Omacus.Application, []}, extra_applications: [:logger]]
+      do: [extra_applications: [:crypto, :logger]],
+      else: [mod: {Omacus.Application, []}, extra_applications: [:crypto, :logger]]
   end
 end

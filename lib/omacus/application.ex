@@ -5,13 +5,13 @@ defmodule Omacus.Application do
   use Application
   require Logger
 
-  @config "/etc/omacus/service.json"
-
   @impl true
   def start(_type, _args) do
-    case Omacus.Config.load(@config, Omacus.Local.own_uid()) do
+    path = Omacus.Install.config()
+
+    case Omacus.Config.load(path, Omacus.Local.own_uid()) do
       {:ok, config} -> Supervisor.start_link(children(config), options())
-      {:error, reason} -> {:error, "#{@config}: #{reason}"}
+      {:error, reason} -> {:error, "#{path}: #{reason}"}
     end
   end
 

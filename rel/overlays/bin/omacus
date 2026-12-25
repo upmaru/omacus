@@ -4,4 +4,6 @@
 set -e
 self=$(readlink -f "$0")
 export ERL_CRASH_DUMP_BYTES=0
+# Ctrl-C ends the command instead of opening Erlang's menu.
+export ERL_FLAGS="${ERL_FLAGS:+$ERL_FLAGS }+Bd"
 exec "$(dirname "$self")/omacusd" eval 'Omacus.CLI.main(System.argv())' "$@"

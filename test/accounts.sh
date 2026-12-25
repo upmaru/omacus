@@ -11,10 +11,9 @@ owner=101 service=102 router=103 other=104
 mkdir -p /etc/omacus
 log=/tmp/log
 
-as() { setpriv --reuid "$1" --regid "$1" --clear-groups env -i PATH="$PATH" HOME=/ LANG=C.UTF-8 "${@:2}"; }
+. /test/support/host.sh
 omacus() { as "$1" "/opt/omacusd/bin/omacus" status --json 2>/dev/null; }
 
-passed=0
 expect() { # name, expected exit code, expected text, account
   local out code=0
   out=$(omacus "$4") || code=$?

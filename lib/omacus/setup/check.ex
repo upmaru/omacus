@@ -7,6 +7,7 @@ defmodule Omacus.Setup.Check do
   """
   import Bitwise
   alias Omacus.Local
+  alias Omacus.Setup.Host
 
   @machines ~w(x86_64 aarch64)
   # What Incus 7.7 documents as its requirements.
@@ -200,12 +201,7 @@ defmodule Omacus.Setup.Check do
   defp networking(%{bridges: error}), do: unread("the network bridges", error)
 
   defp incus(%{packages: {:ok, packages}} = facts) do
-    versions =
-      for package <- packages,
-          [version] <- [Regex.run(~r/\Aincus-([^-]+-[^-]+)\z/, package, capture: :all_but_first)],
-          do: version
-
-    case versions do
+    case Host.versions(packages, "incus") do
       [version | _] ->
         available(version, facts)
 
@@ -358,7 +354,7 @@ defmodule Omacus.Setup.Check do
 
   defp names(names), do: names |> Enum.sort() |> Enum.join(", ")
 
-  # Names come from the computer. Keep them from controlling the terminal.
-  defp printable(text),
+  @doc "Names come from the computer. Keep them from controlling the terminal."
+  def printable(text),
     do: text |> String.replace_invalid() |> String.replace(~r/[[:cntrl:]]/u, "?")
 end

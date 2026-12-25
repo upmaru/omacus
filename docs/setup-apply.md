@@ -68,5 +68,8 @@ End that program, or restart the computer, and try again.
 | --- | --- |
 | `mise run check` | That none of this code can change the computer the tests run on |
 | `MIX_ENV=prod mix release`, then `test/apply.sh` | The release on invented hosts. It fails and is killed at every point between two changes, also while undoing, and everything on the computer is compared before and after. Other cases change or take each resource in between, replace system programs with ones that fail, and end setup with Ctrl-C and other signals |
+| `test/systemd.sh`, only on a disposable CI runner | The unit under the runner's own systemd: the service's account and rights, what it can see and write, a crash, restart, stop, and undoing a service that runs or cannot start |
 
-The script runs in private namespaces with their own accounts, files and processes. It uses the system's real account tools, but **a stand-in for systemd**. The unit, its hardening and its restart have not been tested under systemd, and nothing has been tested on Omarchy. The script needs what [`test/accounts.sh`](status.md#checks) needs.
+`test/apply.sh` runs in private namespaces with their own accounts, files and processes. It uses the system's real account tools, but **a stand-in for systemd**. It needs what [`test/accounts.sh`](status.md#checks) needs.
+
+`test/systemd.sh` changes the computer it runs on, so it refuses to run anywhere else. The runner is Ubuntu. Files on it are made to look like Omarchy with Incus and a router, so it is **no evidence for Omarchy**, where nothing has been tested. It does not restart the computer either.

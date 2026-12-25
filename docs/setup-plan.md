@@ -96,4 +96,4 @@ The approval is not kept, and `omacus setup apply` asks for its own. It shows wh
 | `mise run check` | The contents, every reason for not making a plan, every kind of change and every kind of answer, on invented hosts |
 | `MIX_ENV=prod mix release`, then `test/plan.sh` | The release in a real terminal on an invented host. Compares every file, process and Unix socket before and after approval, each way to cancel and each stale plan |
 
-The unit has not run under systemd yet.
+The unit itself is covered by the [tests of setup](setup-apply.md#tests).

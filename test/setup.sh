@@ -14,6 +14,44 @@ expect() { # name, account, expected exit code, expected text...
   pass "$1"
 }
 
+# The guard of test/systemd.sh, on a computer that looks like a runner but for one thing.
+# Only the guard runs here.
+maker=/sys/class/dmi/id/sys_vendor
+mkdir -p "${maker%/*}" /opt/hostedtoolcache
+cp /etc/passwd /tmp/passwd
+echo 'runner:x:1001:1001::/:/bin/sh' >>/etc/passwd
+touch /etc/group
+echo ID=ubuntu >/etc/os-release
+guard() { env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted "$@" bash -c '. /test/support/disposable.sh'; }
+refused() { # name, [variable...]
+  local code=0
+  out=$(guard "${@:2}" 2>&1) || code=$?
+  [ "$code" = 1 ] && [[ "$out" == "This changes the computer it runs on"* ]] || fail "the guard, $1: exit $code, $out"
+}
+for name in "Microsoft Corporation" "Amazon EC2"; do
+  echo "$name" >$maker
+  guard || fail "the guard refuses a runner made by $name"
+  refused "$name, no hosted runner" RUNNER_ENVIRONMENT=self-hosted
+  refused "$name, not in CI" GITHUB_ACTIONS=
+  sed -i s/1001/1002/ /etc/passwd; refused "$name, another account"; sed -i s/1002/1001/ /etc/passwd
+  echo ID=omarchy >/etc/os-release; refused "$name, Omarchy"; echo ID=ubuntu >/etc/os-release
+  rmdir /opt/hostedtoolcache; refused "$name, no tools"; mkdir /opt/hostedtoolcache
+  for path in /usr/lib/omacus /var/lib/incus /run/exos-router /var/lib/pacman; do
+    mkdir $path; refused "$name, $path"; rmdir $path
+  done
+done
+for name in "" " " "Amazon" "Amazon EC2 " "Amazon EC2 x" "x Amazon EC2" "amazon ec2" "Amazon.EC2" "Microsoft" \
+  "Microsoft Corporation x" "QEMU" $'Amazon EC2\nMicrosoft Corporation'; do
+  echo "$name" >$maker
+  refused "made by \"$name\""
+  [[ "$out" == *"is made by \"$name"* ]] || fail "the guard does not name the maker: $out"
+done
+rm $maker
+refused "no maker"
+mv /tmp/passwd /etc/passwd
+rm -r /sys/class /opt/hostedtoolcache /etc/os-release /etc/group
+pass "the guard of the systemd checks knows two makers exactly, and refuses the rest"
+
 omarchy
 expect "nothing installed" 0 10 '"unsuitable"' "no Incus package" "/run/exos-router does not exist"
 
@@ -40,5 +78,10 @@ python3 -Ic 'import socket; socket.socket(socket.AF_UNIX).connect("/var/lib/incu
 sleep 0.2
 [ "$before" != "$(snapshot)" ] || fail "a connection goes unnoticed"
 pass "a connection would be noticed"
+
+# test/systemd.sh changes the computer it runs on. These variables alone must not start it.
+unchanged "the systemd checks" 1 env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash /test/systemd.sh
+[[ "$out" == "This changes the computer it runs on"* ]] || fail "the systemd checks: $out"
+pass "the systemd checks refuse to run outside of a CI runner"
 
 echo "$passed checks passed on $(uname -m)"

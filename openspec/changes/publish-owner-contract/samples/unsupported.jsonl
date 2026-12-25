@@ -1,0 +1,3 @@
+{"from":"service","message":{"type":"hello","protocol":2}}
+{"closes":"client"}
+{"client":"unsupported"}

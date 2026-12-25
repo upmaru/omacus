@@ -1,36 +1,14 @@
 #!/usr/bin/env bash
 # Runs the release with separate accounts for the service, owner, router and
-# others. Everything happens in a private user and mount namespace, so it needs
-# no privileges and leaves the host alone. It is not evidence for an installation.
+# others, inside test/namespace.sh. It is not evidence for an installation.
 #
 #   MIX_ENV=prod mix release && test/accounts.sh
 set -euo pipefail
 
+[ "${1:-}" = inside ] || exec "$(dirname "$0")/namespace.sh" "$0"
+
 owner=101 service=102 router=103 other=104
-
-if [ "${1:-}" != inside ]; then
-  repo=$(cd "$(dirname "$0")/.." && pwd)
-  exec unshare --user --map-auto --map-root-user --mount --pid --fork --kill-child \
-    "$repo/test/accounts.sh" inside "$repo"
-fi
-
-# A small root filesystem that belongs to this namespace's root, as on a real
-# host. The host's own would appear to belong to nobody.
-if [ "$2" != ready ]; then
-  mount -t tmpfs -o mode=755 tmpfs /mnt
-  cd /mnt
-  mkdir -p usr proc dev etc/omacus opt run tmp
-  for name in bin sbin lib lib64; do [ ! -e "/$name" ] || ln -s "usr/$name" "$name"; done
-  mount --rbind /usr usr
-  mount --rbind /dev dev
-  mount -t proc proc proc
-  cp -r "$2/_build/prod/rel/omacusd" opt/omacusd
-  cp "$0" opt/accounts.sh
-  chmod -R a+rX opt
-  echo 'root:x:0:0::/:/bin/sh' >etc/passwd
-  exec chroot . /opt/accounts.sh inside ready
-fi
-cd /
+mkdir -p /etc/omacus
 log=/tmp/log
 
 as() { setpriv --reuid "$1" --regid "$1" --clear-groups env -i PATH="$PATH" HOME=/ LANG=C.UTF-8 "${@:2}"; }

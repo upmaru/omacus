@@ -1,10 +1,14 @@
 defmodule Omacus.CLI do
   @moduledoc "The `omacus` command."
+  alias Omacus.Owner.Client
+  alias Omacus.Setup.{Check, Host}
 
   @usage """
   Usage: omacus status [--json]
+         omacus setup check [--json] [--router PATH]
 
-  Shows the selected target and whether its service can reach ExOS.
+  status       Shows the selected target and whether its service can reach ExOS.
+  setup check  Says whether Omacus can be set up on this computer. Changes nothing.
   """
 
   # Exit codes are part of the command. Add new ones, never reuse one.
@@ -18,6 +22,12 @@ defmodule Omacus.CLI do
     lost: {9, "The Omacus service did not answer."}
   }
 
+  @results %{
+    suitable: {0, "Omacus can be set up on this computer."},
+    unsuitable: {10, "Omacus cannot be set up on this computer yet."},
+    unknown: {11, "Could not tell whether Omacus can be set up on this computer."}
+  }
+
   def main(args) do
     {code, out, err} = run(args)
     IO.write(out)
@@ -27,10 +37,39 @@ defmodule Omacus.CLI do
 
   @doc "Returns the exit code and what to print. A status that was read is a success, whatever it says."
   def run(args, opts \\ [])
-  def run(["status"], opts), do: opts |> Omacus.Owner.Client.status() |> show(false)
-  def run(["status", "--json"], opts), do: opts |> Omacus.Owner.Client.status() |> show(true)
+  def run(["status"], opts), do: opts |> Client.status() |> show(false)
+  def run(["status", "--json"], opts), do: opts |> Client.status() |> show(true)
   def run([help], _opts) when help in ["help", "--help", "-h"], do: {0, @usage, ""}
+
+  def run(["setup", "check" | args], opts) do
+    case OptionParser.parse(args, strict: [json: :boolean, router: :string]) do
+      {given, [], []} -> check(given, opts)
+      _ -> {2, "", @usage}
+    end
+  end
+
   def run(_args, _opts), do: {2, "", @usage}
+
+  defp check(given, opts) do
+    {json?, given} = Keyword.pop(given, :json, false)
+
+    if String.starts_with?(given[:router] || "/", "/") do
+      findings = opts |> Keyword.merge(given) |> Host.facts() |> Check.findings()
+      result = Check.result(findings)
+      {code, text} = Map.fetch!(@results, result)
+
+      if json?,
+        do: {code, JSON.encode!(%{result: result, findings: findings}) <> "\n", ""},
+        else: {code, Enum.map_join(findings, &finding/1) <> "\n" <> text <> "\n", ""}
+    else
+      {2, "", "--router needs an absolute path.\n"}
+    end
+  end
+
+  defp finding(%{check: check, result: result, found: found, why: why}) do
+    name = check |> to_string() |> String.replace("_", " ")
+    "#{String.pad_trailing(to_string(result), 9)}#{name}: #{found}\n         #{why}\n"
+  end
 
   defp show({:ok, target, health}, true),
     do: {0, JSON.encode!(%{target: target, health: health}) <> "\n", ""}

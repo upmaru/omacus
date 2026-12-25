@@ -1,5 +1,7 @@
 #!/bin/sh
-# The owner's command. It reads the owner socket and never starts the service.
+# The owner's command. It never starts the service and leaves no files behind,
+# not even when it crashes.
 set -e
 self=$(readlink -f "$0")
+export ERL_CRASH_DUMP_BYTES=0
 exec "$(dirname "$self")/omacusd" eval 'Omacus.CLI.main(System.argv())' "$@"

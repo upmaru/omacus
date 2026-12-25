@@ -13,7 +13,7 @@ sudo omacus setup undo
 Setup stops without changing anything unless all of this is true:
 
 - It runs as root, from the installed package in `/usr/lib/omacus`. No option changes that, so a build in somebody's directory cannot set up the computer it is on. Setup does not install a package.
-- It runs no code from the caller. `omacus` starts in `/`, and takes over nothing from the caller's environment but the language. Only the plan's file is found from the current directory.
+- It runs no code from the caller. `omacus` starts in `/`, and takes over nothing from the caller's environment but the language. Only the plan's file is found from the current directory. As root, run `omacus` and never `omacusd`, which reads a few variables before it can clear them.
 - No other setup is running. See [below](#another-omacus-setup-is-running) if that is not true.
 - The plan still holds, and nothing in it is unknown. That includes the build and the version of the package.
 - The owner types `apply` and the first 16 characters of the plan's ID in a terminal. An approval counts for this run only and is not stored.

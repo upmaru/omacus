@@ -9,17 +9,19 @@ export ERL_CRASH_DUMP_BYTES=0
 export ERL_FLAGS="${ERL_FLAGS:+$ERL_FLAGS }+Bd"
 omacusd=$(dirname "$self")/omacusd
 run='Omacus.CLI.main(System.argv())'
-record=/var/lib/omacus-setup.json
-recorded() { [ -e "$record" ] || [ -L "$record" ] || [ -e "$record.new" ] || [ -L "$record.new" ]; }
-# If there is a record already, whatever happens now did not make it.
-if [ "${1:-} ${2:-}" != "setup apply" ] || recorded; then exec "$omacusd" eval "$run" "$@"; fi
+unset OMACUS_RUN
+[ "${1:-} ${2:-}" = "setup apply" ] || exec "$omacusd" eval "$run" "$@"
 
-# A signal ends the command at once, so what it had created is removed here. If this
-# script ends as well, the owner can still run `omacus setup undo`.
+# A signal ends the command at once, so what it had created is removed here. The name
+# makes sure that it is not what another setup created. If this script ends as well,
+# the owner can still run `omacus setup undo`.
+OMACUS_RUN=$(tr -d - </proc/sys/kernel/random/uuid)
+export OMACUS_RUN
+record=/var/lib/omacus-setup.json
 trap : INT HUP TERM
 code=0
 "$omacusd" eval "$run" "$@" || code=$?
-if [ "$code" -gt 128 ] && recorded; then
+if [ "$code" -gt 128 ] && { [ -e "$record" ] || [ -e "$record.new" ]; }; then
   echo "Interrupted. Undoing what was done."
   "$omacusd" eval "$run" setup undo || code=$?
 fi

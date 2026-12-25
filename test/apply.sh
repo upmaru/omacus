@@ -34,6 +34,9 @@ echo 'other:x:998:998::/:/usr/bin/nologin' >>/etc/passwd
 printf 'example:x:1000:\nother:x:998:example\n' >>/etc/group
 (umask 077; sed 's/:.*/:!:20000::::::/' /etc/passwd >/etc/shadow; sed 's/:.*/:!::/' /etc/group >/etc/gshadow)
 
+# With this, which is usual, removing an account also removes its group. Try both.
+case "$PART" in [13579]* | cases) echo 'USERGROUPS_ENAB yes' >/etc/login.defs ;; esac
+
 # The package, and commands of its own so that some can be replaced.
 cp -r /opt/omacusd /usr/lib/omacus
 mkdir /var/lib/pacman/local/omacus-0.1.0_dev-1
@@ -66,6 +69,7 @@ expect() { # name, exit code, text, command...
   out=$("${@:4}" 2>&1) || code=$?
   [ "$code" = "$2" ] || fail "$1: exit $code, $out"
   [[ "$out" == *"$3"* ]] || fail "$1: no \"$3\" in $out"
+  [[ "$out" != *"NOT ON THE DISK"* ]] || fail "$1: $out"
 }
 gone="Everything that setup created is gone again."
 undo() { expect "$1" 0 "$gone" "$command" setup undo; same "$1"; }
@@ -137,6 +141,34 @@ if [ "$PART" = changed ]; then
     "usermod --shell /usr/bin/nologin omacus" omacus
   kept omacus "usermod --append --groups other omacus" "account omacus: it was added to a group" \
     "gpasswd --delete omacus other >/dev/null" "omacus other"
+
+  # Undo stops the service although somebody changed its unit.
+  expect "a unit changed later" 16 "$unit: it was changed" setup omacus.service named "echo >>$unit" "${last[@]}" fail -- \
+    setup apply $plan
+  ! pgrep beam.smp >/dev/null || fail "a unit changed later: the service still runs"
+  rm "$unit"
+  undo "a unit changed later"
+  pass "stops the service of a unit that was changed"
+
+  # What setup made must stay as it made it, up to the end.
+  edited="sed -i s/exos-example-1/exos-example-2/ $config"
+  for change in "$config:done:$edited" "$link:done:$edited" "omacus.service:named:$edited" \
+    "$link:done:chmod 755 /var/lib/omacus" "$link:done:ln -sfn /dev/null $link" "$link:done:rm $link" \
+    "$link:done:usermod --home /tmp omacus" "$link:done:groupmod --gid 990 omacus"; do
+    IFS=: read -r name stage action <<<"$change"
+    code=0
+    setup "$name" "$stage" "$action" -- setup apply $plan >/tmp/out 2>&1 || code=$?
+    [ "$code" = 16 ] || { [ "$code" = 15 ] && [ "$action" = "rm $link" ]; } || fail "$change: exit $code, $(cat /tmp/out)"
+    grep -q "Setup failed: something changed meanwhile: " /tmp/out || fail "$change: $(cat /tmp/out)"
+    [ "$stage" = named ] || ! grep -q "^omacus.service " /tmp/points || fail "$change: started the service"
+    # Remove what was left by hand, as the owner would.
+    rm -f "$config" "$link"
+    [ ! -d /var/lib/omacus ] || chmod 700 /var/lib/omacus
+    if grep -q ^omacus: /etc/passwd; then usermod --home / omacus; groupmod --gid "$(grep ^omacus: /etc/passwd | cut -d: -f3)" omacus; fi
+    [ "$code" = 15 ] || undo "$change"
+    same "$change"
+    pass "stops when something it made changes: $name $stage, $action"
+  done
 
   # The change must be found before the next step, not only when undoing.
   for change in "chmod 775 /etc/systemd" "mkdir /run/systemd/system/omacus.service.d" "chown 5 /run/exos-router/router.sock" \
@@ -308,6 +340,14 @@ PY
   [ "$code" = 137 ] && [ "$(state)" = "$earlier" ] || fail "an earlier record: exit $code, $(cat /tmp/out)"
   undo "an earlier record"
   pass "a signal does not undo an earlier setup"
+
+  # The same when the other record appears only after this command has started.
+  expect "another record meanwhile" 137 "$record is from another setup, so it was left" answer "yes\n" \
+    --first sh -c "cp /tmp/foreign.json $record; pkill -KILL beam.smp" -- "$command" setup apply $plan
+  cmp /tmp/foreign.json $record || fail "another record meanwhile: it was changed"
+  rm $record
+  same "another record meanwhile"
+  pass "a signal does not undo another setup that began meanwhile"
 
   # Ctrl-C and other signals while useradd is at work, which goes on by itself.
   for key in INT HUP TERM; do

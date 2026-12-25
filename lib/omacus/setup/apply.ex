@@ -13,26 +13,26 @@ defmodule Omacus.Setup.Apply do
   Tests pass `:at`, which is told about every point between two changes and can fail
   or end the program there. It cannot skip anything.
   """
-  def run(plan, opts \\ []), do: run(plan, Record.new(plan.id), opts)
+  def run(plan, opts \\ []), do: run(plan, Record.new(plan.id, opts[:run]), opts)
 
   defp run(plan, record, opts) do
     # Before the first change, so a plan that cannot be followed changes nothing.
     steps = steps(plan)
     at = Keyword.get(opts, :at, fn _, _ -> :ok end)
     at.(Install.record(), :before)
-    unchanged!(plan, [], opts)
+    unchanged!(plan, nil, opts)
     Record.create!(record, &at.(Install.record(), &1))
     at.(Install.record(), :done)
 
     record =
       Enum.reduce(steps, record, fn resource, record ->
-        unchanged!(plan, made(record), opts)
+        unchanged!(plan, record, opts)
         record = step(resource, record, &at.(resource.name, &1))
         at.(resource.name, :done)
         record
       end)
 
-    unchanged!(plan, made(record), opts)
+    unchanged!(plan, record, opts)
     Record.save!(%{record | "state" => "complete"})
     :ok
   rescue
@@ -63,13 +63,17 @@ defmodule Omacus.Setup.Apply do
     end
   end
 
-  # Everything but what this run made must still be as the owner approved it.
-  defp unchanged!(plan, made, opts) do
-    case Plan.changes_besides(plan, made, opts) do
+  # What this run made must be as it made it, and everything else as the owner approved it.
+  defp unchanged!(plan, record, opts) do
+    ours = for {name, why} <- Undo.changes(record), do: "#{name}: #{why}"
+
+    case ours ++ Plan.changes_besides(plan, made(record), opts) do
       [] -> :ok
       changes -> raise "something changed meanwhile: " <> Enum.join(changes, ", ")
     end
   end
+
+  defp made(nil), do: []
 
   # The package has the name of the account, so a name alone is not enough.
   defp made(record) do

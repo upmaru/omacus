@@ -12,13 +12,16 @@ defmodule Omacus.Setup.Record do
 
   @version 1
 
-  def new(plan) do
+  @doc "Whether this can name a run."
+  def run?(text), do: is_binary(text) and text =~ ~r/\A[0-9a-f]{32}\z/
+
+  def new(plan, run \\ nil) do
     %{
       "version" => @version,
       "omacus" => Install.version(),
       "plan" => plan,
       # Names everything this run makes before it has its real name.
-      "run" => Base.encode16(:crypto.strong_rand_bytes(16), case: :lower),
+      "run" => run || Base.encode16(:crypto.strong_rand_bytes(16), case: :lower),
       "mark" => Machine.mark(),
       "state" => "unfinished",
       "entries" => []

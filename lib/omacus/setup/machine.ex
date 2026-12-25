@@ -163,10 +163,15 @@ defmodule Omacus.Setup.Machine do
     sync!(Path.dirname(to))
   end
 
-  @doc "Removes a file, a link itself, or a directory with nothing in it."
+  @doc """
+  Removes a file, a link itself, or a directory with nothing in it. Afterwards it is gone
+  from the disk too, so a record that no longer has it cannot outlive it.
+  """
   def remove(path, type) do
     allowed!()
-    if type == "directory", do: File.rmdir(path), else: File.rm(path)
+
+    with :ok <- if(type == "directory", do: File.rmdir(path), else: File.rm(path)),
+         do: sync!(Path.dirname(path))
   end
 
   @doc "Waits until the names in a directory are on the disk."

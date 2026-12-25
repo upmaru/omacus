@@ -1,6 +1,7 @@
 defmodule Omacus.CLI do
   @moduledoc "The `omacus` command."
   alias Omacus.Owner.Client
+  alias Omacus.Setup.Record
 
   @usage """
   Usage: omacus status [--json]
@@ -33,7 +34,9 @@ defmodule Omacus.CLI do
   }
 
   def main(args) do
-    {code, out, err} = run(args)
+    # `bin/omacus` names its run, so that after a signal it can undo that one and no other.
+    run = System.get_env("OMACUS_RUN")
+    {code, out, err} = run(args, if(Record.run?(run), do: [run: run], else: []))
     IO.write(out)
     IO.write(:stderr, err)
     System.halt(code)

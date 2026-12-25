@@ -22,7 +22,7 @@ Setup stops without changing anything unless all of this is true:
 
 Setup makes only what the plan lists, in this order: its record, the account with its group, `/etc/omacus`, the configuration, `/var/lib/omacus`, the unit, the link that starts it with the computer, and last the service. It then waits until the service answers.
 
-- **Nothing changed meanwhile.** Before each step and at the end, setup looks at everything in the plan again. Any change that is not its own ends it.
+- **Nothing changed meanwhile.** Before each step and at the end, setup looks at everything in the plan again, and at everything it has made so far. Any change that is not its own ends it.
 - **Nothing is replaced.** Each file, directory and link is made under a temporary name, `.omacus-…`, next to its place. It gets its real name in a way that Linux refuses if the name is taken, even by a link to nowhere.
 - **Everything is recorded first.** `/var/lib/omacus-setup.json` lists what setup is about to make, and what identifies it, before it gets its real name. Only root can write the record, and it is on the disk before setup goes on. It stays after setup, as the list of what Omacus owns.
 

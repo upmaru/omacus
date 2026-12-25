@@ -26,6 +26,55 @@ ask = fn text ->
   phrase <> "\n"
 end
 
+# Whenever the record is written, the disk must know of all removals before that.
+# Otherwise something could come back after a power loss, with nothing to say whose it is.
+alias Omacus.Setup.{Machine, Record}
+parent = self()
+
+watch = fn watch, waiting ->
+  receive do
+    {:trace, _, :call, {File, _, [path]}} ->
+      result = receive(do: ({:trace, _, :return_from, {File, _, 1}, result} -> result))
+      watch.(watch, if(result == :ok, do: [Path.dirname(path) | waiting], else: waiting))
+
+    {:trace, _, :call, {Machine, :cmd, [tool, _]}} when tool in ["userdel", "groupdel"] ->
+      watch.(watch, ["/etc" | waiting])
+
+    {:trace, _, :call, {Machine, :sync!, [directory]}} ->
+      watch.(watch, Enum.reject(waiting, &(&1 == directory)))
+
+    {:trace, _, :call, {Record, :save!, _}} ->
+      if waiting != [], do: IO.puts("NOT ON THE DISK: #{inspect(waiting)}")
+      watch.(watch, waiting)
+
+    {:trace, _, :call, _} ->
+      watch.(watch, waiting)
+
+    {:trace, _, :return_from, _, _} ->
+      watch.(watch, waiting)
+
+    :done ->
+      if waiting != [], do: IO.puts("NOT ON THE DISK: #{inspect(waiting)}")
+      send(parent, :watched)
+  end
+end
+
+watcher = spawn_link(fn -> watch.(watch, []) end)
+for module <- [File, Machine, Record], do: Code.ensure_loaded!(module)
+
+for call <- [
+      {File, :rm, 1},
+      {File, :rmdir, 1},
+      {Machine, :cmd, 2},
+      {Machine, :sync!, 1},
+      {Record, :save!, 1}
+    ],
+    do: 1 = :erlang.trace_pattern(call, [{:_, [], [{:return_trace}]}], [:local])
+
+:erlang.trace(self(), true, [:call, {:tracer, watcher}])
 {code, out, err} = Omacus.CLI.run(command, at: at, ask: ask)
+:erlang.trace(self(), false, [:call])
+send(watcher, :done)
+receive do: (:watched -> :ok)
 IO.write(out <> err)
 System.halt(code)

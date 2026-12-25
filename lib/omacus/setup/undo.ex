@@ -48,6 +48,41 @@ defmodule Omacus.Setup.Undo do
     error -> {:error, Exception.message(error)}
   end
 
+  @doc "What setup created and somebody changed since, as `{name, why}`."
+  def changes(nil), do: []
+
+  def changes(record) do
+    Enum.flat_map(record["entries"], fn
+      %{"kind" => "service"} -> []
+      %{"kind" => "account"} = entry -> account_change(entry)
+      entry -> path_change(entry)
+    end)
+  end
+
+  defp path_change(%{"kind" => kind, "name" => path} = entry) do
+    case File.lstat(path) do
+      {:ok, stat} ->
+        if identity(stat, content(kind, path)) == Map.take(entry, identity_keys()),
+          do: [],
+          else: [{path, "it was changed or replaced"}]
+
+      {:error, reason} ->
+        [{path, "#{:file.format_error(reason)}"}]
+    end
+  end
+
+  defp account_change(%{"name" => name} = entry) do
+    user = line("/etc/passwd", name)
+    group = line("/etc/group", name)
+
+    cond do
+      user == nil or not account?(entry, user) -> [{"account #{name}", "it was changed"}]
+      not group?(entry, group) -> [{"group #{name}", "it was changed"}]
+      member?(name) -> [{"account #{name}", "it was added to a group"}]
+      true -> []
+    end
+  end
+
   # The unit may run although setup never started it, for example after a restart of
   # the computer. Without its service gone, nothing it uses may be removed.
   defp stop(record) do
@@ -124,10 +159,10 @@ defmodule Omacus.Setup.Undo do
     end
   end
 
-  # The record or its draft, for good.
+  # The record or its draft.
   defp discard(path) do
     case absent_or_removed(path, "file") do
-      :ok -> Machine.sync!(Path.dirname(path))
+      :ok -> :ok
       {:error, why} -> {:error, "#{path}: #{why}"}
     end
   end
@@ -146,6 +181,7 @@ defmodule Omacus.Setup.Undo do
 
     cond do
       user == nil ->
+        Machine.sync!("/etc")
         group(entry, group)
 
       not account?(entry, user) ->
@@ -163,7 +199,7 @@ defmodule Omacus.Setup.Undo do
 
       true ->
         case Machine.cmd("userdel", [name]) do
-          {_, 0} -> group(entry, line("/etc/group", name))
+          {_, 0} -> Machine.sync!("/etc") && group(entry, line("/etc/group", name))
           {out, _} -> left("account #{name}", String.trim(out))
         end
     end
@@ -181,17 +217,10 @@ defmodule Omacus.Setup.Undo do
   end
 
   defp remove_named(entry, path, kind) do
-    case File.lstat(path) do
-      {:error, :enoent} ->
-        :ok
-
-      {:ok, stat} ->
-        if identity(stat, content(kind, path)) == Map.take(entry, identity_keys()),
-          do: removed(path, kind),
-          else: left(path, "it was changed or replaced")
-
-      {:error, reason} ->
-        left(path, "#{:file.format_error(reason)}")
+    case File.lstat(path) == {:error, :enoent} || path_change(entry) do
+      true -> gone(path)
+      [] -> removed(path, kind)
+      [{_, why}] -> left(path, why)
     end
   end
 
@@ -202,10 +231,10 @@ defmodule Omacus.Setup.Undo do
 
   defp group(_, nil), do: :ok
 
-  defp group(%{"gid" => gid, "name" => name}, [_, _, id, members]) do
-    if id == "#{gid}" and members == "" do
+  defp group(%{"gid" => _, "name" => name} = entry, group) do
+    if group?(entry, group) do
       case Machine.cmd("groupdel", [name]) do
-        {_, 0} -> :ok
+        {_, 0} -> Machine.sync!("/etc")
         {out, _} -> left("group #{name}", String.trim(out))
       end
     else
@@ -214,6 +243,9 @@ defmodule Omacus.Setup.Undo do
   end
 
   defp group(_, _), do: :ok
+
+  defp group?(entry, [_, _, gid, ""]), do: "#{entry["gid"]}" == gid
+  defp group?(_, _), do: false
 
   defp account?(entry, [_, _, uid, gid, comment, home, shell]) do
     comment == entry["comment"] and home == entry["home"] and shell == entry["shell"] and
@@ -270,10 +302,16 @@ defmodule Omacus.Setup.Undo do
     with {:ok, _} <- File.lstat(path), :ok <- Machine.remove(path, kind) do
       :ok
     else
-      {:error, :enoent} -> :ok
+      {:error, :enoent} -> gone(path)
       {:error, :eexist} -> {:error, "something else is in it"}
       {:error, reason} -> {:error, "#{:file.format_error(reason)}"}
     end
+  end
+
+  # An undo that was killed may have removed it, but not have waited for the disk.
+  defp gone(path) do
+    directory = Path.dirname(path)
+    if File.dir?(directory), do: Machine.sync!(directory), else: :ok
   end
 
   defp left(name, why), do: {:left, {name, why}}

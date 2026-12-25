@@ -9,7 +9,8 @@ set -euo pipefail
 if [ "$1" != inside ]; then
   repo=$(cd "$(dirname "$0")/.." && pwd)
   disk=$(mktemp -d "$repo/_build/disk.XXXXXX")
-  trap 'rm -rf "$disk"' EXIT
+  # Some of what is on it can belong to other accounts of the namespace.
+  trap 'unshare --user --map-auto --map-root-user rm -rf "$disk"' EXIT
   unshare --user --map-auto --map-root-user --mount --pid --net --fork --kill-child \
     "$repo/test/namespace.sh" inside "$1" "$repo" "$disk"
   exit

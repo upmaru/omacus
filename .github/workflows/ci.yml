@@ -54,3 +54,39 @@ jobs:
       # Changes the runner, so it stays the last step.
       - name: Check the unit under the runner's own systemd, which is no evidence for Omarchy
         run: test/systemd.sh
+
+  packages:
+    name: Packages (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: '28.5.0.10'
+          elixir-version: '1.19.7'
+      - run: mix deps.get --check-locked
+      - run: MIX_ENV=prod mix release
+      - name: Install the tools of Arch
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y makepkg pacman-package-manager libarchive-tools fakeroot
+      - name: Check that wrong inputs are refused and leave the last packages alone
+        run: python3 -B test/packages.py
+      - name: Allow the unprivileged namespace the next step runs in
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Check installing and removing in a private directory
+        run: test/packages.sh
+      # Arch has no official image for ARM64, so its package lists are not checked.
+      - name: Check all dependencies with the package lists of Arch
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          docker run --rm --volume "$PWD:/omacus:ro" \
+            archlinux@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334 \
+            bash -c 'pacman -Sy && /omacus/test/dependencies.sh /omacus/_build/packages/good/x86_64/current'

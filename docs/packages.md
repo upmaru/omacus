@@ -1,0 +1,101 @@
+# Arch packages
+
+**Nothing is published yet, and there is no reviewed desktop build.** The definitions in [`packaging`](../packaging) are tested with an invented desktop. They have not been installed on Omarchy.
+
+| Package | For | Contains |
+| --- | --- | --- |
+| `omacus` | x86-64, ARM64 | The service and the command in `/usr/lib/omacus`, and the link `/usr/bin/omacus` |
+| `omacus-desktop` | x86-64 | The optional desktop as `/usr/bin/omacus-desktop`, its menu entry, icon, license texts and pin |
+
+`omacus` needs no graphics library and never depends on the desktop. There is no desktop build for ARM64 Linux yet, so there is no package either.
+
+## What installing does
+
+It only adds the files above. Neither package has an install script. No account, configuration or trust is created, and no service starts. [Setup](setup-apply.md) does that after the owner has approved it.
+
+**The systemd unit is not a file in the package.** Setup writes it, because its text depends on the router's group. Setup also refuses a computer that already has an `omacus.service` in any directory of systemd, so a packaged unit would block it.
+
+- **Removing `omacus-desktop`** leaves the service running, with the command and all data.
+- **Removing `omacus`** leaves everything that setup and the service made: the account, `/etc/omacus`, `/var/lib/omacus` with its key, the record and the unit. Stop the service first with `systemctl disable --now omacus`. Otherwise the unit stays enabled without its program.
+- **Upgrading `omacus`** does not restart the service. Run `systemctl restart omacus` right after. Until then the old service can load parts of the new version.
+
+## Build them
+
+This needs an ordinary account, Python, `makepkg` with `fakeroot` and `bsdtar`, and `readelf`. It installs nothing. Build the release on the architecture that the package is for.
+
+```sh
+MIX_ENV=prod mix release
+packaging/build.py OUTPUT --release _build/prod/rel/omacusd --desktop ARCHIVE MANIFEST
+```
+
+Use `--headless-only` in place of `--desktop` where there is no desktop build. If the last packages have a desktop, that is refused.
+
+The packages are built and checked in a new directory. Then they get their place in `OUTPUT/ARCHITECTURE/VERSION`, and the link `current` is moved to them in one step. If anything fails before that, `current` still names the last packages, and their files are unchanged. Older versions stay for a rollback and are never replaced. To package the same version again, raise `RELEASE_NUMBER` in `build.py`. A build that is killed can leave a directory `.new-…`, which can be deleted.
+
+makepkg records the path of the build directory and the names of all installed packages in each package. So build what will be published on a computer that has no private names in either.
+
+## Which desktop works with which service
+
+Both packages have the version of Omacus, because they are reviewed and tested as a pair. The version of the desktop app itself is in the pin.
+
+What decides is the [owner protocol](status.md). `omacus` provides `omacus-owner=1`. `omacus-desktop` conflicts with any other version of it, so pacman refuses a pair that cannot work together. It is not a dependency, because removing the desktop with its dependencies could then remove the service too. Omarchy's own command for removing packages does that, with `pacman -Rns --noconfirm`.
+
+## The pin
+
+**Gap: `packaging/omacus-desktop/pin.json` does not exist yet.** Without it, no desktop package can be built. The first one needs its own review, and is never made from the files that it is there to check.
+
+| Field | Meaning |
+| --- | --- |
+| `version`, `revision`, `target` | The version, full Git revision and target of [the desktop app](https://github.com/upmaru/opsmaru-desktop) |
+| `sha256`, `manifest_sha256` | The digests of the archive and its manifest, from a trusted build of that revision |
+| `protocol` | `omacus-owner-v1` |
+| `libraries` | Every library that the manifest names |
+| `resources` | The name of every file that the manifest lists in the program |
+
+To add or change it:
+
+1. Take the archive and the manifest from a trusted CI build of a merged revision of the desktop app.
+2. Review the revision, and compare both digests with the record of that build.
+3. Compare the three texts in `packaging/omacus-desktop/licenses` with those of that revision.
+4. Change the pin in a pull request that names the build. `build.py` has the list of allowed libraries with their Arch packages. A new one needs a reason there.
+
+The current texts are from revision [`835892a`](https://github.com/upmaru/opsmaru-desktop/tree/835892a63ee8fcd4d6f84072c1be0c8909233381/crates/workspace-ui/assets).
+
+## What is checked
+
+In this order, for the desktop:
+
+1. The digests of the archive and the manifest, before anything in them is read.
+2. The target, revision, version and platform.
+3. That the archive is exactly one plain file, byte for byte. Extra entries, links, and other paths, modes or owners are refused.
+4. Every file in the program that the manifest lists. A missing, damaged or unlisted one is named.
+5. The libraries of the manifest against the pin and the allowed list, and the protocol.
+6. The program itself: its architecture, and that it links to no library that is not listed.
+
+For the service, every program in the release must be for the architecture that the release names, and may link only to allowed libraries. No graphics library is among them.
+
+At the end, both finished packages are read again. A file that does not belong there, an install script, another owner or another mode stops the build.
+
+## Tests
+
+| Test | Covers |
+| --- | --- |
+| `test/packages.py` | Every refusal above, with invented archives. Each time the last pair must be unchanged, also after a build was killed |
+| `test/packages.sh` | Installing and removing with pacman in a private directory: files, owners and modes, a plan that recognizes the package, a running service while the desktop is removed, kept data, and incompatible pairs |
+| `test/dependencies.sh` | That the service brings no graphics library or desktop through any dependency, with the real package lists of Arch for x86-64 |
+
+In `test/packages.sh`, empty packages stand in for those of the distribution.
+
+## Proposed, not decided
+
+- The names `omacus` and `omacus-desktop`, and `omacus-desktop` for the program.
+- One version for both packages, and compatibility through `omacus-owner`.
+- **Shell integration as a third package, `omacus-shell`.** It would depend on `omacus-desktop` and bring a Quickshell plugin and an example for a Hyprland shortcut in `/usr/share/omacus-shell`. The owner turns them on. The package changes nothing in a home directory. The plugin would show only what `omacus status` says and open the desktop, without credentials, approvals or task details. Nothing of it is built.
+
+## Still open
+
+- The first reviewed desktop build and its pin.
+- A desktop for ARM64 Linux.
+- Installing, upgrading and rolling back on Omarchy, on both architectures. The names of the dependencies on ARM64 are not confirmed either.
+- **Licenses.** Omacus and the desktop app have none yet, so neither package names one. The texts for what is built into them are missing too: Erlang, Elixir and Teals in the service, and the Rust libraries in the desktop.
+- pacman counts `0.1.0_dev` as newer than `0.1.0`. A development version must never be published.

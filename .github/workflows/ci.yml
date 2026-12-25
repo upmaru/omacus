@@ -90,3 +90,47 @@ jobs:
           docker run --rm --volume "$PWD:/omacus:ro" \
             archlinux@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334 \
             bash -c 'pacman -Sy && /omacus/test/dependencies.sh /omacus/_build/packages/good/x86_64/current'
+
+  # The widget in the real bar of Omarchy. An Arch container has Quickshell, and the shell
+  # itself is only files. Arch has no official image for ARM64.
+  shell:
+    name: Bar widget
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: omacom/omarchy
+          ref: 470ba00c2fc246eaa5903863d9a81c48225687e1 # v4.6.3
+          path: _build/omarchy
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: '28.5.0.10'
+          elixir-version: '1.19.7'
+      - run: mix deps.get --check-locked
+      - run: MIX_ENV=prod mix release
+      - name: Install the tools of Arch
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y makepkg pacman-package-manager libarchive-tools fakeroot
+      - name: Build the packages
+        run: python3 -B test/packages.py
+      - name: Allow the unprivileged namespaces the next step runs in
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The container may create namespaces, which Docker otherwise forbids. The test makes
+      # its own inside it, as an ordinary user. The image has lost the capabilities of the two
+      # programs for that.
+      - name: Check the widget in the bar
+        run: |
+          docker run --rm --privileged --volume "$PWD:/omacus:ro" \
+            archlinux@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334 \
+            bash -c 'pacman -Syu --noconfirm --needed quickshell sway grim dbus socat jq inotify-tools \
+                python-gobject at-spi2-core qt6-5compat ttf-jetbrains-mono-nerd openssl-3 &&
+              cp -r /omacus/_build/omarchy /usr/share/omarchy &&
+              useradd --create-home tester &&
+              setcap cap_setuid=ep /usr/bin/newuidmap && setcap cap_setgid=ep /usr/bin/newgidmap &&
+              exec setpriv --reuid tester --regid tester --init-groups --reset-env /omacus/test/shell.sh'

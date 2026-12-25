@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "upmaru.omacus",
+  "name": "Omacus",
+  "version": "0.1.0",
+  "author": "Upmaru",
+  "description": "Shows whether Omacus works on this computer and opens its desktop app",
+  "kinds": ["service", "bar-widget"],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Omacus",
+    "description": "Shows whether Omacus works on this computer and opens its desktop app",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

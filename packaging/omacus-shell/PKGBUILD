@@ -1,0 +1,23 @@
+# The optional widget for the Omarchy bar, with an example of a shortcut. build.py sets the
+# variables. Omacus itself has no license yet, so none is named.
+#
+# It has no install script. The owner turns the widget on, see README.md.
+pkgname=omacus-shell
+pkgver=${OMACUS_VERSION:?}
+pkgrel=${OMACUS_RELEASE_NUMBER:?}
+pkgdesc='Optional widget for the Omarchy bar that shows the state of Omacus'
+arch=(any)
+url='https://github.com/upmaru/omacus'
+# Its bar loads such plugins since 4.6. setpriv and test are from the last two.
+depends=('omarchy>=4.6' util-linux coreutils)
+# No dependencies, because removing the widget with its dependencies could then remove the
+# service too. The widget says so if one of them is missing.
+optdepends=('omacus: the service that it shows'
+            'omacus-desktop: the app that it opens')
+
+package() {
+  install -Dm644 "$startdir"/plugin/*.* -t "$pkgdir/usr/share/omacus-shell/plugin"
+  install -Dm644 "$startdir"/plugin/i18n/*.json -t "$pkgdir/usr/share/omacus-shell/plugin/i18n"
+  install -Dm644 "$startdir/hyprland-shortcut.lua" -t "$pkgdir/usr/share/omacus-shell"
+  install -Dm644 "$startdir/README.md" -t "$pkgdir/usr/share/doc/omacus-shell"
+}

@@ -14,6 +14,45 @@ Omacus SHALL package a verified Linux client for each of x86-64 and ARM64 separa
 - **WHEN** the owner removes only the desktop and shell components
 - **THEN** the service, pairing state, receipt history and CLI remain usable without a graphical session
 
+### Requirement: Optional bar widget
+
+Omacus SHALL offer a separate package with a widget for the Omarchy bar that shows the state of the local service as an icon and a word. The state SHALL come only from the installed `omacus status --json`. The widget SHALL NOT show a host, credential, approval or task detail. No other package SHALL need it, and installing it SHALL NOT run anything or change a home directory.
+
+#### Scenario: Same words as the desktop
+
+- **WHEN** the command reports a state
+- **THEN** the widget shows the word that a newly opened desktop shows for it, and the tooltip explains it
+
+#### Scenario: No usable answer
+
+- **WHEN** the command is missing, fails, hangs, prints too much or prints something that it does not define
+- **THEN** the widget shows a state of its own for that, never a healthy one and never the output
+
+#### Scenario: Old answer
+
+- **WHEN** the last answer is too old, for example after sleep or a locked session
+- **THEN** the widget says that it is asking again and does not show the old state
+
+#### Scenario: Several monitors
+
+- **WHEN** the bar is on several monitors, or the owner points and clicks repeatedly
+- **THEN** at most one call of the command runs at a time
+
+#### Scenario: Widget goes away
+
+- **WHEN** the owner turns the widget off or the shell ends during a call
+- **THEN** the call ends too
+
+#### Scenario: Open the desktop
+
+- **WHEN** the owner clicks the widget
+- **THEN** the installed desktop opens once, or the widget says that it is not installed and opens nothing
+
+#### Scenario: Turning it on
+
+- **WHEN** the package is installed
+- **THEN** the bar is unchanged until the owner turns the widget on, and the shortcut has no effect until the owner copies it
+
 ### Requirement: Review before setup
 
 Omacus SHALL inspect the target without mutation, identify an existing isolated Incus installation and ExOS router, and require owner approval of exact setup changes on a supported x86-64 or ARM64 Omarchy host.

@@ -6,12 +6,13 @@
 | --- | --- | --- |
 | `omacus` | x86-64, ARM64 | The service and the command in `/usr/lib/omacus`, and the link `/usr/bin/omacus` |
 | `omacus-desktop` | x86-64 | The optional desktop as `/usr/bin/omacus-desktop`, its menu entry, icon, license texts and pin |
+| `omacus-shell` | any | An optional widget for the Omarchy bar and an example of a shortcut, in `/usr/share/omacus-shell` |
 
 `omacus` needs no graphics library and never depends on the desktop. There is no desktop build for ARM64 Linux yet, so there is no package either.
 
 ## What installing does
 
-It only adds the files above. Neither package has an install script. No account, configuration or trust is created, and no service starts. [Setup](setup-apply.md) does that after the owner has approved it.
+It only adds the files above. No package has an install script. No account, configuration or trust is created, and no service starts. [Setup](setup-apply.md) does that after the owner has approved it.
 
 **The package contains an Erlang cookie**, `releases/COOKIE`, that every account can read and that is the same in each installation. It opens nothing, because the release always turns the connection to other Erlang nodes off, whatever the environment says. `test/packages.sh` checks that the packaged service listens on no network port.
 
@@ -19,6 +20,7 @@ It only adds the files above. Neither package has an install script. No account,
 
 - **Removing `omacus-desktop`** leaves the service running, with the command and all data.
 - **Removing `omacus`** leaves everything that setup and the service made: the account, `/etc/omacus`, `/var/lib/omacus` with its key, the record and the unit. Stop the service first with `systemctl disable --now omacus`. Otherwise the unit stays enabled without its program.
+- **Removing `omacus-shell`** leaves the owner's own configuration alone. Turn the widget off first, as its [README](../packaging/omacus-shell/README.md#turn-it-off) says. Otherwise a link to nothing stays in the home directory.
 - **Upgrading `omacus`** does not restart the service. Run `systemctl restart omacus` right after. Until then the old service can load parts of the new version.
 
 ## Build them
@@ -30,7 +32,7 @@ MIX_ENV=prod mix release
 packaging/build.py OUTPUT --release _build/prod/rel/omacusd --desktop ARCHIVE MANIFEST
 ```
 
-Use `--headless-only` in place of `--desktop` where there is no desktop build. If the last packages have a desktop, that is refused.
+This always builds `omacus-shell` too. Use `--headless-only` in place of `--desktop` where there is no desktop build. If the last packages have a desktop, that is refused.
 
 The packages are built and checked in a new directory. Then they get their place in `OUTPUT/ARCHITECTURE/VERSION`, and the link `current` is moved to them in one step. If anything fails before that, `current` still names the last packages, and their files are unchanged. Older versions stay for a rollback and are never replaced. Only one build at a time can use the same directory. To package the same version again, raise `RELEASE_NUMBER` in `build.py`. A build that is killed can leave a directory `.new-…`, which can be deleted.
 
@@ -40,9 +42,18 @@ makepkg records the path of the build directory and the names of all installed p
 
 ## Which desktop works with which service
 
-Both packages have the version of Omacus, because they are reviewed and tested as a pair. The version of the desktop app itself is in the pin.
+All packages have the version of Omacus, because they are reviewed and tested together. The version of the desktop app itself is in the pin.
 
 What decides is the [owner protocol](status.md). `omacus` provides `omacus-owner=1`. `omacus-desktop` conflicts with any other version of it, so pacman refuses a pair that cannot work together. It is not a dependency, because removing the desktop with its dependencies could then remove the service too. Omarchy's own command for removing packages does that, with `pacman -Rns --noconfirm`.
+
+## The bar widget
+
+Its [README](../packaging/omacus-shell/README.md) says how to turn it on and off, what each word means and when it asks. The reasons are in [design decision 6](../openspec/changes/add-native-linux-gateway/design.md#the-bar-widget).
+
+- It is a plugin in the format of Omarchy 4.6, with a `service` that asks and a `bar-widget` that shows the answer.
+- It depends on `omarchy`, and only suggests the other two packages. The reason is the same as above: removing the widget with its dependencies must not remove the service. No other package needs it.
+- `Status.js` repeats the exit codes of `omacus status`. A test compares them with the command.
+- The words are repeated from the [Now screen](https://github.com/upmaru/opsmaru-desktop/blob/abf39d7f0edb2b26d36ff428f3a13742853f9588/docs/overview.md#now-on-omacus) of the desktop app at `abf39d7`. **Nothing compares them automatically**, so change both together.
 
 ## The pin
 
@@ -78,15 +89,18 @@ In this order, for the desktop:
 
 For the service, every program in the release must be for the architecture that the release names, and may link only to allowed libraries. No graphics library is among them.
 
-At the end, both finished packages are read again and compared with what went into them. A file that is missing, changed or does not belong there, an install script, another owner or another mode stops the build.
+At the end, all finished packages are read again and compared with what went into them. A file that is missing, changed or does not belong there, an install script, another owner or another mode stops the build.
 
 ## Tests
 
 | Test | Covers |
 | --- | --- |
 | `test/packages.py` | Every refusal above, with invented archives. Each time the last pair must be unchanged, also after a build was killed |
-| `test/packages.sh` | Installing and removing with pacman in a private directory: files, owners and modes, a plan that recognizes the package, a running service while the desktop is removed, kept data, and incompatible pairs |
+| `test/packages.sh` | Installing and removing with pacman in a private directory: files, owners and modes, a plan that recognizes the package, a running service while the desktop or the widget is removed, kept data, and incompatible pairs |
+| `test/shell.sh` | The widget in the real bar of Omarchy, with an invented command: every state in a dark and a light theme, commands that hang, fail, flood or are missing, the pointer, two monitors, a bar at the side, sleep, a locked session, and turning it off during a call |
 | `test/dependencies.sh` | That the service brings no graphics library or desktop through any dependency, with the real package lists of Arch for x86-64 |
+
+`test/shell.sh` runs in a headless compositor in a private namespace, with its own home, processes and network. It leaves the desktop of whoever runs it alone, and takes pictures if it gets the name of a new directory. There is no Hyprland, so the test only sees which window the widget asks for, and does not try the shortcut. In CI it runs on x86-64, in an Arch container with the shell of Omarchy 4.6.3.
 
 In `test/packages.sh`, empty packages stand in for those of the distribution. The tests with the invented desktop run on x86-64 only.
 
@@ -96,14 +110,14 @@ A release needs the OpenSSL that it was built with. The ones from the Ubuntu run
 
 ## Proposed, not decided
 
-- The names `omacus` and `omacus-desktop`, and `omacus-desktop` for the program.
-- One version for both packages, and compatibility through `omacus-owner`.
-- **Shell integration as a third package, `omacus-shell`.** It would depend on `omacus-desktop` and bring a Quickshell plugin and an example for a Hyprland shortcut in `/usr/share/omacus-shell`. The owner turns them on. The package changes nothing in a home directory. The plugin would show only what `omacus status` says and open the desktop, without credentials, approvals or task details. Nothing of it is built.
+- The names `omacus`, `omacus-desktop` and `omacus-shell`, and `omacus-desktop` for the program.
+- One version for all packages, and compatibility through `omacus-owner`.
 
 ## Still open
 
 - The first reviewed desktop build and its pin.
 - A desktop for ARM64 Linux.
 - Installing, upgrading and rolling back on Omarchy, on both architectures.
-- **Licenses.** Omacus and the desktop app have none yet, so neither package names one. The texts for what is built into them are missing too: Erlang, Elixir and Teals in the service, and the Rust libraries in the desktop.
+- The widget and the shortcut on a real desktop with Hyprland, a pointer and a screen reader.
+- **Licenses.** Omacus and the desktop app have none yet, so no package names one. The texts for what is built into them are missing too: Erlang, Elixir and Teals in the service, and the Rust libraries in the desktop.
 - pacman counts `0.1.0_dev` as newer than `0.1.0`. A development version must never be published.

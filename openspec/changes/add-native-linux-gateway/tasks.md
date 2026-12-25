@@ -33,6 +33,7 @@ Task 1.5 is described in [docs/packages.md](../../../docs/packages.md). The defi
 - [ ] 1.4 Provision an installation key and document public trust setup and separate grants. Test service-only key access, restart and denial without grants.
 - [ ] 1.5 Define separate Arch desktop and optional shell packages for x86-64 and ARM64. Check each pinned archive digest, resources, target, runtime libraries and owner contract. Exercise rejection cases and prove a headless install pulls no desktop dependencies.
 - [ ] 1.6 Build the service and CLI for x86-64 and ARM64 from one revision. Run the automated tests on both and verify setup refuses a build for the wrong architecture before changing the host.
+- [ ] 1.7 Build the optional package `omacus-shell` with the bar widget and the example shortcut, as described in [design decision 6](design.md#the-bar-widget). Run it in the real Omarchy bar in a private namespace with an invented command. Test every state, commands that hang, fail or print too much, a missing command, quick clicks, removal during a call, several monitors, light and dark themes, and the files of the package. Trying it on a real desktop is part of task 4.4.
 
 ## 2. Separate owner and agent access
 

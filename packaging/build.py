@@ -205,6 +205,12 @@ def build_locked(place, version, number, arch, libraries, release, candidate):
         files["usr/bin/omacus"] = release / "bin/omacus"
         make("omacus", work, common | {
             "OMACUS_RELEASE": str(release.resolve()), "OMACUS_LIBRARIES": " ".join(libraries)}, files)
+        source = HERE / "omacus-shell"
+        files = {f"usr/share/omacus-shell/{path.relative_to(source)}": path
+                 for path in source.glob("plugin/**/*") if path.is_file()}
+        files["usr/share/omacus-shell/hyprland-shortcut.lua"] = source / "hyprland-shortcut.lua"
+        files["usr/share/doc/omacus-shell/README.md"] = source / "README.md"
+        make("omacus-shell", work, common, files)
 
         (work / "packages").rename(final)
         (work / "current").symlink_to(final.name)

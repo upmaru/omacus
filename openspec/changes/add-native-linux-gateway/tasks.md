@@ -12,9 +12,8 @@ Task 1.2 leaves these points to task 1.3:
 - An approval shows which plan was agreed to. It is no proof that a person typed it.
 - This change chose the package path, the unit path, the hardening options and the state directory. The unit works with them under systemd 255 in CI, but has not run on Omarchy.
 
-Task 1.4 is described in [docs/installation-key.md](../../../docs/installation-key.md). `test/key.sh` covers access, restarts, kills and damage with separate accounts on x86-64. Still open are:
+Task 1.4 is described in [docs/installation-key.md](../../../docs/installation-key.md). [CI run 51772024955](https://github.com/upmaru/omacus/actions/runs/51772024955) covers access, restarts, kills and damage with separate accounts on x86-64 and ARM64, and the key with the real unit under systemd 255. Still open are:
 
-- The same in CI on both architectures, and the key with the real unit in `test/systemd.sh`.
 - Denial without grants. That needs the adapter from task 3.1 and an ExOS that trusts the key.
 - An ExOS that has loaded the public part. The tests only apply its rules.
 - Whether a later installation may use a key that a removed one left. That is part of the undecided rule for kept data above.

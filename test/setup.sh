@@ -18,7 +18,9 @@ snapshot() {
     mapfile -d '' -t words 2>/dev/null <"$dir/cmdline" && echo "${words[*]}"
   done)
   sort <<<"$processes"
-  awk '{print $4, $6, $7, $8}' /proc/net/unix | sort
+  while read -r _ _ _ flags _ state inode path; do
+    echo "$flags $state $inode $path"
+  done </proc/net/unix | sort
 }
 
 passed=0
@@ -63,6 +65,7 @@ expect "nothing installed" 0 10 '"unsuitable"' "no Incus package" "/run/exos-rou
 
 mkdir -p /var/lib/pacman/local/incus-7.7.0-1 /var/lib/incus/{storage-pools,containers,virtual-machines}
 chmod 711 /var/lib/incus /var/lib/incus/*
+expect "Incus that is stopped" 0 10 '"unsuitable"' "Incus 7.7.0-1 is stopped"
 listen 0 /var/lib/incus/unix.socket
 install -d -o "$router" -g "$router" -m 755 /run/exos-router
 listen "$router" /run/exos-router/router.sock

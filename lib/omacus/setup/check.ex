@@ -13,6 +13,7 @@ defmodule Omacus.Setup.Check do
   @kernel {6, 12}
   @controllers ~w(cpuset io memory pids)
   @namespaces ~w(cgroup ipc mnt net pid user uts)
+  @incus_socket "/var/lib/incus/unix.socket"
 
   @doc "One finding for each part of the host, as `%{check, result, found, why}`."
   def findings(facts) do
@@ -154,7 +155,21 @@ defmodule Omacus.Setup.Check do
   defp app_armor(_), do: ""
 
   # The service keeps its key and receipts below /var/lib.
-  defp storage(%{mounts: {:ok, text}}) do
+  defp storage(%{state_directories: directories} = facts) do
+    Enum.find_value(directories, fn
+      {_, {:ok, %{type: :directory}}} ->
+        nil
+
+      {path, {:ok, _}} ->
+        {:unknown, "#{path} is a link, so its file system is not known",
+         "The service's key and receipts must survive a restart."}
+
+      {path, error} ->
+        unread(path, error)
+    end) || mounted(facts)
+  end
+
+  defp mounted(%{mounts: {:ok, text}}) do
     why = "The service's key and receipts must survive a restart."
 
     mounts =
@@ -172,7 +187,7 @@ defmodule Omacus.Setup.Check do
     end
   end
 
-  defp storage(%{mounts: error}), do: unread("the mounted file systems", error)
+  defp mounted(%{mounts: error}), do: unread("the mounted file systems", error)
 
   defp writable(found, true, why), do: {:blocks, found <> ", read-only", why}
   defp writable(found, false, why), do: {:ok, found, why}
@@ -192,8 +207,7 @@ defmodule Omacus.Setup.Check do
 
     case versions do
       [version | _] ->
-        {:ok, "Incus #{version}, #{running(facts.incus_service)}",
-         "ExOS runs work in an existing Incus. Setup neither installs nor starts it."}
+        available(version, facts)
 
       [] ->
         {:blocks, "no Incus package",
@@ -204,12 +218,24 @@ defmodule Omacus.Setup.Check do
   # Another distribution has no pacman, so this says nothing about Incus.
   defp incus(%{packages: error}), do: unread("the installed packages", error)
 
-  # A stopped Incus is no problem, since its socket starts it when needed.
-  defp running({:ok, text}),
-    do: if(text =~ ~r/^populated 1$/m, do: "running", else: "not running")
+  # Either the daemon listens, or systemd does and starts the daemon when needed.
+  defp available(version, facts) do
+    why = "ExOS runs work in an existing Incus. Setup neither installs nor starts it."
 
-  defp running({:error, reason}) when reason in [:enoent, :enotdir], do: "not running"
-  defp running(_), do: "state unknown"
+    cond do
+      listening?(facts.sockets, @incus_socket) ->
+        {:ok, "Incus #{version}, listening", why}
+
+      match?({:ok, _}, facts.sockets) and stopped?(facts.incus_service) ->
+        {:blocks, "Incus #{version} is stopped", why}
+
+      true ->
+        {:unknown, "Incus #{version}, but not whether it is available", why}
+    end
+  end
+
+  defp stopped?({:ok, text}), do: text =~ ~r/^populated 0$/m
+  defp stopped?({:error, reason}), do: reason in [:enoent, :enotdir]
 
   # Incus keeps a directory for each pool, whatever its driver.
   defp incus_storage(%{pools: {:ok, [_ | _] = pools}}),

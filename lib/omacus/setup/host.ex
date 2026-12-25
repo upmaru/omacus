@@ -33,6 +33,7 @@ defmodule Omacus.Setup.Host do
       seccomp: read.("/proc/sys/kernel/seccomp/actions_avail"),
       security_modules: read.("/sys/kernel/security/lsm"),
       mounts: read.("/proc/self/mounts"),
+      state_directories: for(path <- ["/var", "/var/lib"], do: {path, stat.(path)}),
       packages: list.("/var/lib/pacman/local"),
       incus_service: read.("/sys/fs/cgroup/system.slice/incus.service/cgroup.events"),
       pools: list.("/var/lib/incus/storage-pools"),

@@ -34,9 +34,9 @@ Each finding says what was found, whether it blocks setup, and why.
 | `service_manager` | systemd is not running |
 | `kernel` | Linux is older than 6.12 |
 | `confinement` | cgroup v2 with `cpuset`, `io`, `memory` and `pids`, a namespace type, or seccomp is missing, or user namespaces are turned off |
-| `storage` | `/var/lib` is in memory or read-only |
+| `storage` | `/var/lib` is in memory or read-only. It is `unknown` if `/var` or `/var/lib` is a link |
 | `networking` | Never. It lists the bridges that setup must leave alone |
-| `incus` | No Incus package is installed |
+| `incus` | No Incus package is installed, or neither Incus nor its systemd socket is listening |
 | `incus_storage` | Incus has no storage pool |
 | `incus_projects` | Never. It lists projects that have instances. Others do not show without asking Incus |
 | `router` | The socket or a directory above it is missing or unsafe |
@@ -60,7 +60,7 @@ The check reads files, directory listings and file details below `/etc`, `/proc`
 | Check | Covers |
 | --- | --- |
 | `mise run check` | Every finding on invented x86-64 and ARM64 hosts, and on invented hosts as files |
-| `MIX_ENV=prod mix release`, then `test/setup.sh` | The release on invented hosts, as root and as an ordinary account, compared before and after: a supported one, and ones without Incus, a storage pool or a safe router path |
+| `MIX_ENV=prod mix release`, then `test/setup.sh` | The release on invented hosts, as root and as an ordinary account, compared before and after: a supported one, and ones without Incus, with Incus stopped, and without a storage pool or a safe router path |
 
 `test/setup.sh` compares every file's details, every process and every Unix socket. A stand-in for Incus leaves a mark when anything connects to it. The time a file was last read is left out, because Linux may update it on any read. The script needs what [`test/accounts.sh`](status.md#checks) needs.
 

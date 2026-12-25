@@ -5,6 +5,9 @@ defmodule Omacus.SetupTest do
   alias Omacus.Setup.{Check, Host}
 
   @router "/run/exos-router/router.sock"
+  @listening "Num RefCount Protocol Flags Type St Inode Path\n" <>
+               "0: 00000002 00000000 00010000 0001 01 98 /var/lib/incus/unix.socket\n" <>
+               "0: 00000002 00000000 00010000 0001 01 99 #{@router}\n"
 
   # An invented host on which every fact is as it should be.
   defp host(machine \\ "x86_64") do
@@ -22,6 +25,7 @@ defmodule Omacus.SetupTest do
       seccomp: {:ok, "kill_process errno allow\n"},
       security_modules: {:ok, "capability,landlock,yama\n"},
       mounts: {:ok, "/dev/sda / ext4 rw,relatime 0 0\n"},
+      state_directories: [{"/var", {:ok, directory}}, {"/var/lib", {:ok, directory}}],
       packages: {:ok, ~w(bash-5.3-1 incus-7.7.0-1 incus-ui-1.0-1)},
       incus_service: {:ok, "populated 1\nfrozen 0\n"},
       pools: {:ok, ["example"]},
@@ -36,8 +40,7 @@ defmodule Omacus.SetupTest do
         {"/run", {:ok, directory}},
         {"/run/exos-router", {:ok, %{directory | uid: 950}}}
       ],
-      sockets:
-        {:ok, "Num RefCount Protocol\n0: 00000002 00000000 00010000 0001 01 99 #{@router}\n"}
+      sockets: {:ok, @listening}
     }
   end
 
@@ -59,7 +62,7 @@ defmodule Omacus.SetupTest do
       {result, findings} = judge(host(machine))
       assert result == :suitable
       assert findings.architecture.found == machine
-      assert findings.incus.found == "Incus 7.7.0-1, running"
+      assert findings.incus.found == "Incus 7.7.0-1, listening"
       assert findings.incus_projects.found =~ "projects default, other-project."
       assert findings.networking.found == "bridges examplebr0"
       for {_, finding} <- findings, do: assert(finding.why != "")
@@ -132,6 +135,7 @@ defmodule Omacus.SetupTest do
           incus_storage: :pools,
           incus_projects: :containers,
           incus_projects: :virtual_machines,
+          incus: :sockets,
           router: :accounts,
           router: :router_socket,
           router: :sockets
@@ -140,10 +144,38 @@ defmodule Omacus.SetupTest do
       assert {fact, result, findings[check].result} == {fact, :unknown, :unknown}
     end
 
-    # Neither can be told apart from a good host by reading alone.
-    assert {:unknown, _} = judge(%{good | sockets: {:ok, "Num RefCount Protocol\n"}})
+    # None can be told apart from a good host by reading alone.
+    assert {:unknown, findings} = judge(%{good | sockets: {:ok, "Num RefCount Protocol\n"}})
+    assert findings.router.result == :unknown
     assert {:unknown, _} = judge(%{good | mounts: {:ok, "overlay / overlay rw 0 0\n"}})
     assert {:unknown, _} = judge(%{good | kernel: {:ok, "example\n"}})
+  end
+
+  test "an Incus that is stopped blocks, and one its socket can start does not" do
+    router_only = String.replace(@listening, ~r/.*unix.socket\n/, "")
+
+    for {sockets, service, result} <- [
+          {@listening, {:error, :enoent}, :ok},
+          {@listening, {:ok, "populated 0\n"}, :ok},
+          {router_only, {:error, :enoent}, :blocks},
+          {router_only, {:ok, "populated 0\nfrozen 0\n"}, :blocks},
+          {router_only, {:ok, "populated 1\n"}, :unknown},
+          {router_only, {:error, :eacces}, :unknown}
+        ] do
+      {_, findings} = judge(%{host() | sockets: {:ok, sockets}, incus_service: service})
+      assert {sockets, service, findings.incus.result} == {sockets, service, result}
+    end
+  end
+
+  test "does not guess the file system behind a link" do
+    {root, _} = tree()
+    File.mkdir_p!(root <> "/memory")
+    File.rename!(root <> "/var/lib", root <> "/memory/lib")
+    File.ln_s!("../memory/lib", root <> "/var/lib")
+    assert {11, "unknown", %{"storage" => "unknown", "incus" => "ok"}} = check(root)
+
+    unreadable = [{"/var", {:ok, %{type: :directory}}}, {"/var/lib", {:error, :eacces}}]
+    assert {:unknown, _} = judge(%{host() | state_directories: unreadable})
   end
 
   test "an unknown finding does not hide one that blocks" do
@@ -167,7 +199,7 @@ defmodule Omacus.SetupTest do
       "proc/sys/kernel/seccomp/actions_avail" => "errno allow\n",
       "proc/sys/user/max_user_namespaces" => "1000\n",
       "proc/self/mounts" => "/dev/sda / ext4 rw 0 0\n",
-      "proc/net/unix" => "0: 00000002 00000000 00010000 0001 01 99 #{@router}\n",
+      "proc/net/unix" => @listening,
       "sys/fs/cgroup/cgroup.controllers" => "cpuset io memory pids\n",
       "sys/class/net/lo/address" => "",
       "sys/class/net/examplebr0/bridge/bridge_id" => "",

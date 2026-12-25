@@ -18,6 +18,18 @@ Setup stops without changing anything unless all of this is true:
 - The owner types `apply` and the first 16 characters of the plan's ID in a terminal. An approval counts for this run only and is not stored.
 - The plan still holds after the answer.
 
+## Asking Incus
+
+Setup can see only projects that have instances. Before it shows the plan, it asks whether it may ask Incus for the names of all projects. **Asking starts Incus if it is stopped**, and Incus can then also start its networks and instances. Setup works without it, so a no changes nothing.
+
+Only `ask incus`, typed exactly, is a yes. After any other answer setup does not even connect. After a yes:
+
+- It sends one request, `GET /1.0/projects`, to `/var/lib/incus/unix.socket`, and only if root owns the socket and the program behind it. That reads the names and changes nothing in Incus. While Incus starts, setup repeats the request for up to a minute.
+- It looks at the computer again, because Incus may have started. If the plan no longer holds, setup ends.
+- The plan shows the names, or why there are none. It has another ID than the saved one, because the ID covers the answer. The approval needs the new ID.
+
+`plan` and `review` never ask Incus. The answer is not saved either, so nobody can change it in a file, and it is as old as the question. Projects that appear or vanish later do not end setup, since it leaves them alone.
+
 ## Making the changes
 
 Setup makes only what the plan lists, in this order: its record, the account with its group, `/etc/omacus`, the configuration, `/var/lib/omacus`, the unit, the link that starts it with the computer, and last the service. It then waits until the service answers.
@@ -67,7 +79,7 @@ End that program, or restart the computer, and try again.
 | Check | Covers |
 | --- | --- |
 | `mise run check` | That none of this code can change the computer the tests run on |
-| `MIX_ENV=prod mix release`, then `test/apply.sh` | The release on invented hosts. It fails and is killed at every point between two changes, also while undoing, and everything on the computer is compared before and after. Other cases change or take each resource in between, replace system programs with ones that fail, and end setup with Ctrl-C and other signals |
+| `MIX_ENV=prod mix release`, then `test/apply.sh` | The release on invented hosts. It fails and is killed at every point between two changes, also while undoing, and everything on the computer is compared before and after. Other cases change or take each resource in between, replace system programs with ones that fail, and end setup with Ctrl-C and other signals. An invented Incus writes down every request, to show that a no leaves it alone |
 | `test/systemd.sh`, only on a disposable CI runner | The unit under the runner's own systemd: the service's account and rights, what it can see and write, a crash, restart, stop, and undoing a service that runs or cannot start |
 
 `test/apply.sh` runs in private namespaces with their own accounts, files and processes. It uses the system's real account tools, but **a stand-in for systemd**. It needs what [`test/accounts.sh`](status.md#checks) needs.

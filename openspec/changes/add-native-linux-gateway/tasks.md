@@ -4,10 +4,7 @@ Task 1.1 is described in [docs/setup-check.md](../../../docs/setup-check.md). [C
 
 Task 1.2 is described in [docs/setup-plan.md](../../../docs/setup-plan.md). [CI run 51752877330](https://github.com/upmaru/omacus/actions/runs/51752877330) covers approval, cancellation and stale plans on x86-64 and ARM64 with invented hosts.
 
-Task 1.3 is split. Its first part, applying a plan and undoing it, is described in [docs/setup-apply.md](../../../docs/setup-apply.md). [CI run 51759990489](https://github.com/upmaru/omacus/actions/runs/51759990489) covers it on x86-64 and ARM64 with invented hosts and a stand-in for systemd. The second part runs the unit under a real systemd. [CI run 51761032000](https://github.com/upmaru/omacus/actions/runs/51761032000) covers its account, directories, hardening, restart and stop on x86-64 and ARM64. The runners are Ubuntu with systemd 255, so this is no evidence for Omarchy, and they were not restarted. Still open are:
-
-- The separate question whether Incus may be asked for projects without instances.
-- The points that task 1.2 left, below.
+Task 1.3 is split. Its first part, applying a plan and undoing it, is described in [docs/setup-apply.md](../../../docs/setup-apply.md). [CI run 51759990489](https://github.com/upmaru/omacus/actions/runs/51759990489) covers it on x86-64 and ARM64 with invented hosts and a stand-in for systemd. The second part runs the unit under a real systemd. [CI run 51761032000](https://github.com/upmaru/omacus/actions/runs/51761032000) covers its account, directories, hardening, restart and stop on x86-64 and ARM64. The runners are Ubuntu with systemd 255, so this is no evidence for Omarchy, and they were not restarted. The third part is the separate question whether Incus may be asked for projects without instances, described in [docs/setup-apply.md](../../../docs/setup-apply.md#asking-incus). [CI run 51764325795](https://github.com/upmaru/omacus/actions/runs/51764325795) covers it on x86-64 and ARM64 with an invented Incus. No real Incus has been asked. Still open are the points that task 1.2 left, below.
 
 Task 1.2 leaves these points to task 1.3:
 

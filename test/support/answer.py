@@ -1,19 +1,30 @@
-"""Runs a command in a terminal of its own and answers its question.
+"""Runs a command in a terminal of its own and answers its questions.
 
-  answer.py ANSWER [--first COMMAND | --then ^C|SIGNAL] -- COMMAND...
+  answer.py ANSWER [--incus ANSWER] [--first COMMAND | --then ^C|SIGNAL] -- COMMAND...
 
-ANSWER is typed as it is, with \\n for Enter, ^C and ^D. `--first` runs before the
-answer is typed. `--then` presses Ctrl-C or sends a signal to every program in the
+An answer is typed as it is, with \\n for Enter, ^C and ^D, and @ for the words that the
+question wants. `--incus` answers whether setup may ask Incus, which is otherwise a no.
+ANSWER is for the plan. `--first` runs before that is typed. `--then` presses Ctrl-C or sends a signal to every program in the
 terminal shortly after setup began to make changes. Exits like the command, or with 128 and the signal that ended it.
 """
-import os, pty, select, signal, subprocess, sys, time
+import os, pty, re, select, signal, subprocess, sys, time
 
 split = sys.argv.index("--")
 answer, command = sys.argv[1], sys.argv[split + 1:]
-option = sys.argv[2:split] or [None]
+option = sys.argv[2:split]
+incus = "\\n"
+if option[:1] == ["--incus"]:
+    incus, option = option[1], option[2:]
+option = option or [None]
 first = option[1:] if option[0] == "--first" else []
 then = option[1] if option[0] == "--then" else None
-keys = answer.replace("\\n", "\n").replace("^C", "\x03").replace("^D", "\x04").encode()
+
+
+def keys(answer, seen):
+    words = re.findall(rb"type: (.*?)\r?\n", seen)[-1].decode()
+    answer = answer.replace("@", words).replace("\\n", "\n")
+    return answer.replace("^C", "\x03").replace("^D", "\x04").encode()
+
 
 pid, terminal = pty.fork()
 if pid == 0:
@@ -21,7 +32,7 @@ if pid == 0:
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     os.execvp(command[0], command)
 
-seen, asked, end = b"", False, time.time() + 20
+seen, asked, end = b"", 0, time.time() + 20
 while time.time() < end:
     if not select.select([terminal], [], [], 0.2)[0]:
         continue
@@ -32,11 +43,14 @@ while time.time() < end:
     if not data:
         break
     seen += data
-    if not asked and b"Anything else is a no: " in seen:
-        asked = True
+    if seen.count(b"Anything else is a no: ") > asked:
+        asked += 1
+        if asked == 1 and b"type: ask incus" in seen:
+            os.write(terminal, keys(incus, seen))
+            continue
         if first:
             subprocess.run(first, check=True)
-        os.write(terminal, keys)
+        os.write(terminal, keys(answer, seen))
     if then and b"Applying." in seen:
         time.sleep(0.6)
         if then == "^C":

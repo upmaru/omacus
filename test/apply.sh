@@ -11,7 +11,7 @@ if [ "${1:-}" != inside ]; then
   trap 'rm -rf "$logs"' EXIT
   parts=$(($(nproc) < 8 ? $(nproc) : 8))
   run() { PART="$1" "$(dirname "$0")/namespace.sh" "$0" >"$logs/$1" 2>&1 || echo failed >>"$logs/$1"; }
-  for part in cases changed interrupted $(seq "$parts" | sed "s|$|-of-$parts|"); do run "$part" & done
+  for part in cases changed incus interrupted $(seq "$parts" | sed "s|$|-of-$parts|"); do run "$part" & done
   wait
   cat "$logs"/*
   ! grep -qx failed "$logs"/*
@@ -27,6 +27,7 @@ incus
 router 951
 mkdir -p /var/lib/incus/storage-pools/example /var/lib/incus/containers/{one,other-project_two} /etc/example
 listen 0 /var/lib/incus/unix.socket
+incus_listener=$!
 chmod 660 /var/lib/incus/unix.socket
 echo 'keep me' | tee /etc/example/file /var/lib/incus/containers/one/file >/etc/systemd/system/example.service
 ln -s ../example.service /etc/systemd/system/multi-user.target.wants/example.service
@@ -222,6 +223,81 @@ fi
 
 answer() { python3 -I /test/support/answer.py "$@"; }
 id=$(python3 -Ic 'import json; print(json.load(open("/tmp/plan.json"))["id"][:16])')
+
+# The separate question whether setup may ask Incus. This Incus writes down what it is
+# asked, and does what /tmp/incus says instead of answering, if that exists.
+if [ "$PART" = incus ]; then
+  kill "$incus_listener"
+  rm /var/lib/incus/unix.socket
+  python3 -I /test/support/incus.py /var/lib/incus/unix.socket &
+  for _ in $(seq 100); do [ -S /var/lib/incus/unix.socket ] && break; sleep 0.1; done
+  before=$(state)
+  question="If Incus is stopped, asking starts it. Incus can then also start its networks and instances."
+  may_have="Incus was asked for its projects, which can have started it."
+  apply() { # name, exit code, text, answer, answer about Incus, [--first command...]
+    : >/tmp/requests
+    expect "$1" "$2" "$3" answer "$4" --incus "$5" "${@:6}" -- "$command" setup apply $plan
+    [[ "$out" == *"$question"* ]] || fail "$1: no question in $out"
+  }
+  asked() { [ "$(cat /tmp/requests)" = "$2" ] || fail "$1: Incus was asked \"$(cat /tmp/requests)\""; }
+  request="GET /1.0/projects HTTP/1.0"
+
+  # Not even a connection, since that is what starts Incus.
+  for no in '\n' 'y\n' 'yes\n' 'Ask incus\n' 'ask incus \n' ' ask incus\n' '^D' "apply $id\n"; do
+    apply "answered with $no" 13 "Not approved. Nothing was changed." "no\n" "$no"
+    [[ "$out" == *"Setup plan $id."*"Incus   not asked for its projects"* ]] || fail "answered with $no: $out"
+    [[ "$out" != *"$may_have"* ]] || fail "answered with $no: $out"
+    asked "answered with $no" ""
+    same "answered with $no"
+  done
+  pass "any other answer is a no, and Incus is left alone"
+  apply "Ctrl-C at the question" 130 "" "@\n" '^C'
+  asked "Ctrl-C at the question" ""
+  same "Ctrl-C at the question"
+  code=0
+  out=$("$command" setup apply $plan </dev/null 2>&1) || code=$?
+  [ "$code" = 13 ] && [ "$(grep -c "only be approved in a terminal" <<<"$out")" = 1 ] || fail "no terminal: exit $code, $out"
+  asked "no terminal" ""
+  pass "Ctrl-C ends setup, and without a terminal Incus is not asked"
+
+  names="Incus   has these projects: default, empty one, other-project"
+  apply "asked" 13 "$names" "no\n" "@\n"
+  asked "asked" "$request"
+  [[ "$out" == *"$may_have"* ]] || fail "asked: $out"
+  [[ "$out" != *"Setup plan $id."* ]] || fail "asked: the plan has the same ID"
+  same "asked"
+  apply "the ID of the plan without the answer" 13 "Not approved" "apply $id\n" "@\n"
+  same "the ID of the plan without the answer"
+  pass "after a yes it asks once, only reads, and the plan's ID covers the answer"
+
+  for trouble in "echo 'hello'" "echo 'HTTP/1.0 500 Internal Server Error'; echo" true; do
+    echo "$trouble" >/tmp/incus
+    apply "Incus says $trouble" 13 "Incus   asked for its projects, but " "no\n" "@\n"
+    [[ "$out" == *"To make exactly these changes now, type: apply "* ]] || fail "Incus says $trouble: $out"
+    same "Incus says $trouble"
+  done
+  echo "printf 'HTTP/1.0 503 Service Unavailable\r\n\r\n'; rm /tmp/incus" >/tmp/incus
+  apply "Incus that starts" 13 "$names" "no\n" "@\n"
+  asked "Incus that starts" "$request"$'\n'"$request"
+  pass "goes on without an answer, and waits for Incus to start"
+
+  # Starting Incus changes something the plan depends on.
+  echo "chmod 666 /var/lib/incus/unix.socket; rm /tmp/incus" >/tmp/incus
+  apply "Incus changes the computer" 12 "socket /var/lib/incus/unix.socket was" "@\n" "@\n"
+  [[ "$out" != *"To make exactly these changes"* ]] || fail "Incus changes the computer: $out"
+  chmod 660 /var/lib/incus/unix.socket
+  same "Incus changes the computer"
+  pass "looks again after asking"
+
+  apply "a yes to both" 0 "Omacus is set up" "@\n" "@\n"
+  asked "a yes to both" "$request"
+  shown=$(grep -o "Setup plan [0-9a-f]*" <<<"$out" | cut -d' ' -f3)
+  [[ "$(python3 -Ic 'import json; print(json.load(open("/var/lib/omacus-setup.json"))["plan"])')" == "$shown"* ]] ||
+    fail "a yes to both: the record is of another plan"
+  pass "sets up after a yes to both, and records that plan"
+  echo "$passed checks passed on $(uname -m), part $PART"
+  exit
+fi
 
 # System programs that fail, and setups that end early in other ways.
 if [ "$PART" = interrupted ]; then

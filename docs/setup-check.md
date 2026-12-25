@@ -38,7 +38,7 @@ Each finding says what was found, whether it blocks setup, and why.
 | `networking` | Never. It lists the bridges that setup must leave alone |
 | `incus` | No Incus package is installed, or neither Incus nor its systemd socket is listening |
 | `incus_storage` | Incus has no storage pool |
-| `incus_projects` | Never. It lists projects that have instances. Others do not show without asking Incus |
+| `incus_projects` | Never. It lists projects that have instances. Others do not show without [asking Incus](setup-apply.md#asking-incus) |
 | `router` | The socket or a directory above it is missing or unsafe |
 
 The kernel and confinement limits are the [requirements of Incus 7.7](https://github.com/lxc/incus/blob/v7.7.0/doc/requirements.md). AppArmor is optional there, so its absence is shown but does not block setup.

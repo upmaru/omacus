@@ -74,7 +74,7 @@ Acceptance needs an isolated Omarchy computer of each architecture with nothing 
 | Kernel | 6.12 or later. The kernel of a fresh installation is to be recorded | The same |
 | Incus | The Arch package layout of 7.7, seen in the package and the [Incus source](https://github.com/lxc/incus/tree/v7.7.0) | Expected to be the same, not confirmed |
 | ExOS router | Path from its design. No router has been checked | The same |
-| The check itself | Passes on invented hosts | Has unit tests. A run of the ARM64 release waits for CI |
+| The check itself | Passes on invented hosts in [CI](https://github.com/upmaru/omacus/actions/runs/51750028267) | The same |
 
 On each isolated host, record:
 

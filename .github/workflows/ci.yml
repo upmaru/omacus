@@ -37,6 +37,8 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Check separate service, owner and other accounts
         run: test/accounts.sh
+      - name: Check that no command runs code from the caller's directory or environment
+        run: test/code-path.sh
       - name: Check that the setup check changes nothing
         run: test/setup.sh
       - name: Check that plans change nothing and stale ones are refused

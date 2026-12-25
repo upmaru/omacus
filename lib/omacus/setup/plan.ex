@@ -26,6 +26,10 @@ defmodule Omacus.Setup.Plan do
   # Members of these can take over the computer or reach Incus directly.
   @powerful ~w(root wheel incus incus-admin docker lxd disk)
 
+  # Incus listens here for its administrators, and for other users if that is set up.
+  @incus "/var/lib/incus/unix.socket"
+  @incus_users "/var/lib/incus/unix.socket.user"
+
   @doc """
   Look at the computer and make a plan for `target`, `owner` and `router`.
 
@@ -152,7 +156,8 @@ defmodule Omacus.Setup.Plan do
     end
   end
 
-  # Paths that setup would create, those above them, and all that systemd reads.
+  # Paths that setup would create, those above them, all that systemd reads, and
+  # what the service must not reach.
   defp paths do
     own = [
       Install.program(),
@@ -163,7 +168,10 @@ defmodule Omacus.Setup.Plan do
       link()
     ]
 
-    Enum.uniq(Enum.flat_map(own, &Host.parents/1) ++ own ++ other_units() ++ every_service())
+    Enum.uniq(
+      Enum.flat_map(own, &Host.parents/1) ++
+        own ++ other_units() ++ every_service() ++ [@incus, @incus_users]
+    )
   end
 
   defp unit, do: Path.join(@units, Install.unit())
@@ -223,7 +231,39 @@ defmodule Omacus.Setup.Plan do
   defp problems(look) do
     owner(look) ++
       Enum.filter([look.access], &match?({_, _}, &1)) ++
-      names_taken(look) ++ Enum.flat_map(resources(look), &problem(&1, look))
+      incus(look) ++ names_taken(look) ++ Enum.flat_map(resources(look), &problem(&1, look))
+  end
+
+  # The service must not reach Incus, neither as any account nor with the router's group.
+  defp incus(look) do
+    group = with {:group, _, gid} <- look.access, do: gid, else: (_ -> nil)
+
+    for path <- [@incus, @incus_users],
+        problem = incus(path, look.states[path], group),
+        do: problem
+  end
+
+  # A socket for other users is optional. `problem/2` reports other errors.
+  defp incus(@incus, {:error, :enoent}, _),
+    do: {:unknown, "could not find #{@incus}, so not who may connect to it"}
+
+  defp incus(_, {:error, _}, _), do: nil
+
+  defp incus(path, {:ok, stat}, group) do
+    cond do
+      not Local.socket_file?(stat) ->
+        {:unknown, "#{path} is not a socket, so who may connect to Incus is not known"}
+
+      (stat.mode &&& 0o002) != 0 ->
+        {:blocks, "every account can connect to Incus on #{path}, so the service could too"}
+
+      stat.gid == group and (stat.mode &&& 0o020) != 0 ->
+        {:blocks,
+         "connecting to the router needs group #{group}, which can connect to Incus on #{path}"}
+
+      true ->
+        nil
+    end
   end
 
   defp owner(%{accounts: {:error, _}}), do: [{:unknown, "could not read the local accounts"}]
@@ -420,7 +460,10 @@ defmodule Omacus.Setup.Plan do
           action: "watch",
           why: "Its settings apply to every service, so also to this one."
         }
-      end
+      end ++
+        for path <- [@incus, @incus_users] do
+          %{kind: "socket", name: path, action: "watch", why: "The service must not reach Incus."}
+        end
 
     above =
       names
@@ -568,7 +611,14 @@ defmodule Omacus.Setup.Plan do
         "modes do not show.",
       "The plan records that a service.d directory exists, but not what is in it. Units under " <>
         "other names that refer to #{Install.unit()} do not show either."
-    ]
+    ] ++
+      case look.access do
+        {:group, name, _} ->
+          ["Apart from Incus, what else the group #{name} can open is not known."]
+
+        _ ->
+          []
+      end
   end
 
   defp changes(old, look) do

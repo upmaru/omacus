@@ -31,7 +31,7 @@ Every resource has one of four actions:
 | `create` | Not there now. Omacus would make it and own it, so undoing setup may remove it |
 | `keep` | There already. Omacus relies on it, but does not change, own or remove it |
 | `absent` | Must not appear, because systemd would use it to change the unit |
-| `watch` | May exist, but changes every service, so also this one. The owner should look at what is in it |
+| `watch` | May exist, and Omacus leaves it alone. The plan depends on its state |
 
 | Omacus would create | Owner | Mode |
 | --- | --- | --- |
@@ -51,9 +51,12 @@ The plan has the full text of both files. It uses the same names as the service,
 - `omacus.service.d`, whose settings count from any directory
 - `omacus.service.wants`, `.requires` and `.upholds`, since every unit linked there starts with this one, without a change to its file
 
-`watch` is the `service.d` directory in each of them. A distribution may ship one, so it does not prevent a plan. The plan shows those that exist and no longer holds if one appears, vanishes or changes. It does not record what is in them, and `limits` says so.
+`watch` covers two things:
 
-`trust` says who gets which rights. If the router socket is closed to other accounts, the unit adds the socket's group to the service, and the group itself stays unchanged. There is no plan if that group could reach Incus or take over the computer. ExOS is not changed: an installation key and grants are separate steps.
+- **`service.d` in each of those directories.** Its settings apply to every service, so also to this one. A distribution may ship one, so it does not prevent a plan. The owner should look at what is in it, because the plan records only that it exists.
+- **The two Incus sockets**, `/var/lib/incus/unix.socket` and `unix.socket.user`. The service must not reach them.
+
+`trust` says who gets which rights. If the router socket is closed to other accounts, the unit adds the socket's group to the service, and the group itself stays unchanged. There is no plan if that group, or every account, can connect to an Incus socket, or if the group is known to give power over the computer, such as `wheel` or `docker`. If who can connect to Incus is not known, there is no plan either. What else the group can open is not checked, and `limits` says so. ExOS is not changed: an installation key and grants are separate steps.
 
 `limits` says what the plan cannot tell. One of them is Incus projects without instances, since finding them means asking Incus, and that can start it.
 

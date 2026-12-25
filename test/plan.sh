@@ -24,6 +24,7 @@ pass "a computer that is not ready gets no plan"
 incus
 mkdir /var/lib/incus/storage-pools/example
 listen 0 /var/lib/incus/unix.socket
+chmod 660 /var/lib/incus/unix.socket
 router 103
 
 unchanged "as the owner" 11 as 1000 "$command" setup plan --target exos-example-1
@@ -116,6 +117,23 @@ unchanged "with another unit" 10 "${make[@]}"
 has "with another unit" "/run/systemd/transient/omacus.service exists already"
 rm -r /run/systemd/transient
 pass "settings for every service show in a plan, and another unit prevents one"
+
+# The router's group has a harmless name, but may open Incus as well.
+socket=/run/exos-router/router.sock
+cp /etc/group /tmp/group
+echo 'exos-router-clients:x:951:' >>/etc/group
+chgrp 951 $socket && chmod 660 $socket
+unchanged "with a group for the router" 0 "${make[@]}"
+has "with a group for the router" "SupplementaryGroups=exos-router-clients"
+chgrp 951 /var/lib/incus/unix.socket
+unchanged "with a group that opens Incus" 10 "${make[@]}"
+has "with a group that opens Incus" "needs group 951, which can connect to Incus"
+chgrp 0 /var/lib/incus/unix.socket
+chgrp 103 $socket && chmod 666 $socket
+cp /tmp/group /etc/group
+pass "a group that also opens Incus prevents a plan"
+stale "Incus open to every account" "socket /var/lib/incus/unix.socket was" \
+  "chmod 666 /var/lib/incus/unix.socket" "chmod 660 /var/lib/incus/unix.socket"
 
 answer "everything put back" 0 "approve $id\n"
 pass "holds again once everything is put back"

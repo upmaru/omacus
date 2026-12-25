@@ -101,6 +101,41 @@ defmodule Omacus.PlanTest do
     end
   end
 
+  test "makes no plan when the service could reach Incus" do
+    group = %{router_socket: {:ok, %{type: :other, mode: 0o140660, uid: 950, gid: 951}}}
+    socket = fn mode, gid -> {:ok, %{type: :other, mode: mode, uid: 0, gid: gid}} end
+    admin = "/var/lib/incus/unix.socket"
+
+    for path <- [admin, admin <> ".user"] do
+      # The router's group, which has a harmless name, also opens Incus.
+      shared = %{path => socket.(0o140660, 951)}
+      assert {10, %{"problems" => [problem]} = report, ""} = plan(computer(group, shared))
+      assert problem =~ "needs group 951, which can connect to Incus on #{path}"
+      refute Map.has_key?(report, "id")
+
+      # Nothing is wrong if the service does not get that group, or if the group
+      # cannot open Incus.
+      assert {0, _, ""} = plan(computer(%{}, shared))
+      assert {0, _, ""} = plan(computer(group, %{path => socket.(0o140640, 951)}))
+
+      open = %{path => socket.(0o140666, 952)}
+      assert {10, %{"problems" => [problem]}, ""} = plan(computer(%{}, open))
+      assert problem =~ "every account can connect to Incus on #{path}"
+
+      for state <- [{:error, :eacces}, {:ok, directory(%{type: :symlink, mode: 0o120777})}],
+          do: assert({11, %{"problems" => [_]}, ""} = plan(computer(group, %{path => state})))
+
+      {0, plan, ""} = plan(computer(group))
+      assert resource(plan, "socket", path)["action"] == "watch"
+      assert {12, "", text} = review(plan, computer(group, shared))
+      assert text =~ "socket #{path} was"
+    end
+
+    assert {11, %{"problems" => [_]}, ""} = plan(computer(%{}, %{admin => {:error, :enoent}}))
+    {0, plan, ""} = plan(computer(group))
+    assert Enum.any?(plan["limits"], &(&1 =~ "what else the group exos-router-clients can open"))
+  end
+
   test "makes no plan when the check blocks or something of Omacus exists" do
     omacus = "omacus:x:960:960::/:/usr/bin/nologin\n"
 

@@ -155,7 +155,9 @@ defmodule Omacus.Setup.Command do
   defp show(plan) do
     {known, unknown} = Enum.split_with(plan.findings, &(&1.result == :ok))
     by = Enum.group_by(plan.resources, & &1.action)
-    every_service = Enum.reject(by["watch"], &(&1.now == "absent"))
+
+    {incus, every_service} =
+      by["watch"] |> Enum.reject(&(&1.now == "absent")) |> Enum.split_with(&(&1.kind == "socket"))
 
     """
     Setup plan #{Plan.short(plan)}. Nothing has been changed.
@@ -176,6 +178,8 @@ defmodule Omacus.Setup.Command do
       Enum.map_join(by["keep"], &"  #{&1.kind} #{&1.name} (#{&1.now})\n") <>
       "\nMust stay absent, because systemd would use it to change the unit:\n" <>
       absent(by["absent"]) <>
+      "\nMust stay closed to the service, because it leads to Incus:\n" <>
+      Enum.map_join(incus, &"  #{&1.kind} #{&1.name} (#{&1.now})\n") <>
       if(every_service == [],
         do: "",
         else:

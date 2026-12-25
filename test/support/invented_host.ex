@@ -50,8 +50,12 @@ defmodule Omacus.InventedHost do
 
   @doc "What is at each path when nothing of Omacus is there yet."
   def details(paths) do
-    Map.new(paths, fn path ->
-      {path, if(path in @directories, do: {:ok, directory()}, else: {:error, :enoent})}
+    Map.new(paths, fn
+      "/var/lib/incus/unix.socket" = path ->
+        {path, {:ok, %{type: :other, mode: 0o140660, uid: 0, gid: 952}}}
+
+      path ->
+        {path, if(path in @directories, do: {:ok, directory()}, else: {:error, :enoent})}
     end)
   end
 

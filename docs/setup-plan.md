@@ -59,7 +59,7 @@ The plan has the full text of both files. It uses the same names as the service,
 
 `trust` says who gets which rights. If the router socket is closed to other accounts, the unit adds the socket's group to the service, and the group itself stays unchanged. There is no plan if that group, or every account, can connect to an Incus socket, or if the group is known to give power over the computer, such as `wheel` or `docker`. If who can connect to Incus is not known, there is no plan either. What else the group can open is not checked, and `limits` says so. ExOS is not changed: an installation key and grants are separate steps.
 
-`limits` says what the plan cannot tell. One of them is Incus projects without instances, since finding them means asking Incus, and that can start it.
+`limits` says what the plan cannot tell. One of them is Incus projects without instances. Finding them means asking Incus, which can start it, so only `apply` does that, [after asking you](setup-apply.md#asking-incus).
 
 ## When it no longer holds
 

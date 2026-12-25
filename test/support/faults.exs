@@ -3,8 +3,8 @@
 #
 #   omacusd eval 'Code.eval_file("/test/support/faults.exs")' [NAME STAGE ACTION]... -- COMMAND...
 #
-# ACTION is `fail`, `kill` or a shell command. The question is answered with yes, and
-# every point is written to /tmp/points.
+# ACTION is `fail`, `kill` or a shell command. The plan is approved and Incus is not asked.
+# Every point is written to /tmp/points.
 {faults, ["--" | command]} = Enum.split_while(System.argv(), &(&1 != "--"))
 faults = Enum.chunk_every(faults, 3)
 File.write!("/tmp/points", "")
@@ -22,8 +22,10 @@ at = fn name, stage ->
 end
 
 ask = fn text ->
-  [_, phrase] = Regex.run(~r/type: (apply [0-9a-f]{16})\n/, text)
-  phrase <> "\n"
+  case Regex.run(~r/type: (apply [0-9a-f]{16})\n/, text) do
+    [_, phrase] -> phrase <> "\n"
+    nil -> "\n"
+  end
 end
 
 # Whenever the record is written, the disk must know of all removals before that.

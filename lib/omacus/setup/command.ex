@@ -3,7 +3,7 @@ defmodule Omacus.Setup.Command do
   The `omacus setup` commands. Only `apply` and `undo` change anything.
   """
   alias Omacus.Local
-  alias Omacus.Setup.{Apply, Check, Host, Machine, Plan, Undo}
+  alias Omacus.Setup.{Apply, Check, Host, Incus, Machine, Plan, Undo}
 
   # A plan is a few kilobytes.
   @max_file 1_000_000
@@ -13,6 +13,16 @@ defmodule Omacus.Setup.Command do
     unsuitable: {10, "Omacus cannot be set up on this computer yet."},
     unknown: {11, "Could not tell whether Omacus can be set up on this computer."}
   }
+
+  @incus_question """
+  Setup can ask Incus for the names of all its projects, so that the plan also shows the ones
+  without instances. Setup needs no answer to this, and changes no project either way.
+
+  If Incus is stopped, asking starts it. Incus can then also start its networks and instances.
+
+  To let setup ask Incus once, type: ask incus
+  Anything else is a no:\s\
+  """
 
   @doc "Returns the exit code and what to print, or `:usage`."
   def run(["check" | args], opts) do
@@ -148,35 +158,65 @@ defmodule Omacus.Setup.Command do
 
   # The plan as it is now, if the owner typed exactly the right words.
   defp agreed(path, word, opts) do
-    ask = Keyword.get(opts, :ask, &ask/1)
-
     with {:ok, old} <- load(path),
          {:ok, plan} <- Plan.again(old, opts),
-         {:known, _, true} <- {:known, plan, plan.result == :suitable},
-         phrase = "#{word} #{Plan.short(plan)}",
-         {:answer, _, true} <-
-           {:answer, plan, ask.(show(plan) <> prompt(word, phrase)) == phrase <> "\n"},
-         # Something may have changed while the owner was reading.
+         {:known, _, true} <- {:known, plan, plan.result == :suitable} do
+      case word == "apply" && answer(@incus_question, opts) do
+        "ask incus\n" -> ask_incus(path, old, opts)
+        :no_terminal -> refused({:answer, false}, path)
+        _ -> confirmed(path, old, plan, word, opts)
+      end
+    else
+      refused -> refused(refused, path)
+    end
+  end
+
+  # Only after a yes, since this can start Incus. The computer may then be another one.
+  defp ask_incus(path, old, opts) do
+    IO.write("\nAsking Incus. If it has to start, this can take a minute.\n\n")
+    projects = Incus.projects(Incus.socket(), 0)
+
+    result =
+      case Plan.again(old, opts) do
+        {:ok, plan} -> confirmed(path, old, Plan.with_projects(plan, projects), "apply", opts)
+        refused -> refused(refused, path)
+      end
+
+    with {code, out, err} <- result,
+         do: {code, out, err <> "Incus was asked for its projects, which can have started it.\n"}
+  end
+
+  defp confirmed(path, old, plan, word, opts) do
+    phrase = "#{word} #{Plan.short(plan)}"
+
+    # Something may have changed while the owner was reading.
+    with {:answer, true} <-
+           {:answer, answer(show(plan) <> prompt(word, phrase), opts) == phrase <> "\n"},
          {:ok, _} <- Plan.again(old, opts) do
       {:ok, plan}
     else
-      {:known, plan, _} ->
-        {11, show(plan),
-         "This plan cannot be approved, because not everything is known. Root can see more. " <>
-           "Nothing was changed.\n"}
-
-      {:answer, _, _} ->
-        {13, "", "\nNot approved. Nothing was changed.\n"}
-
-      {:stale, changes} ->
-        {12, "",
-         "This plan no longer holds. Nothing was changed.\n" <>
-           Enum.map_join(changes, &"  #{Check.printable(&1)}\n") <> "Make a new plan.\n"}
-
-      _ ->
-        {14, "", "#{Check.printable(path)} is not a plan saved with omacus setup plan --json.\n"}
+      refused -> refused(refused, path)
     end
   end
+
+  defp answer(text, opts), do: Keyword.get(opts, :ask, &ask/1).(text)
+
+  defp refused({:known, plan, _}, _) do
+    {11, show(plan),
+     "This plan cannot be approved, because not everything is known. Root can see more. " <>
+       "Nothing was changed.\n"}
+  end
+
+  defp refused({:answer, _}, _), do: {13, "", "\nNot approved. Nothing was changed.\n"}
+
+  defp refused({:stale, changes}, _) do
+    {12, "",
+     "This plan no longer holds. Nothing was changed.\n" <>
+       Enum.map_join(changes, &"  #{Check.printable(&1)}\n") <> "Make a new plan.\n"}
+  end
+
+  defp refused(_, path),
+    do: {14, "", "#{Check.printable(path)} is not a plan saved with omacus setup plan --json.\n"}
 
   defp load(path) do
     with {:ok, %{type: :regular, size: size}} when size <= @max_file <- File.stat(path),
@@ -240,6 +280,7 @@ defmodule Omacus.Setup.Command do
     Owner   #{plan.owner.name}, account #{plan.owner.uid}
     Router  #{plan.router.socket}, account #{plan.router.uid}
     Build   Omacus #{plan.build.version} for #{plan.build.machine}
+    Incus   #{incus(plan.incus)}
     """ <>
       if(unknown == [],
         do: "",
@@ -267,6 +308,10 @@ defmodule Omacus.Setup.Command do
       "\nThe setup check found:\n" <>
       Enum.map_join(known, &"  #{String.replace(to_string(&1.check), "_", " ")}: #{&1.found}\n")
   end
+
+  defp incus(%{asked: false}), do: "not asked for its projects"
+  defp incus(%{projects: names}), do: "has these projects: #{Enum.join(names, ", ")}"
+  defp incus(%{problem: why}), do: "asked for its projects, but #{why}"
 
   # The same few names in many directories, so each is written once.
   defp absent(resources) do

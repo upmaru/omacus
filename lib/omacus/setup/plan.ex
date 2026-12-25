@@ -10,7 +10,7 @@ defmodule Omacus.Setup.Plan do
   import Bitwise
   alias Omacus.{Config, Install, Local}
   alias Omacus.Owner.Protocol
-  alias Omacus.Setup.{Check, Host, Record}
+  alias Omacus.Setup.{Check, Host, Incus, Record}
 
   @version 1
   @units "/etc/systemd/system"
@@ -29,8 +29,11 @@ defmodule Omacus.Setup.Plan do
   @record Install.record()
   @undo "If a setup was interrupted, omacus setup undo removes what it created."
   # Incus listens here for its administrators, and for other users if that is set up.
-  @incus "/var/lib/incus/unix.socket"
+  @incus Incus.socket()
   @incus_users "/var/lib/incus/unix.socket.user"
+
+  @unasked "Incus projects without instances do not show. Finding them means asking Incus, which " <>
+             "can start it, so omacus setup apply asks you about that separately."
 
   @doc """
   Look at the computer and make a plan for `target`, `owner` and `router`.
@@ -371,9 +374,28 @@ defmodule Omacus.Setup.Plan do
       findings: findings,
       resources: resources(look),
       trust: trust(look, uid, router),
+      incus: %{asked: false},
       limits: limits(look)
     }
 
+    Map.put(plan, :id, id(plan))
+  end
+
+  @doc "The plan with what Incus said about its projects, which gives it another ID."
+  def with_projects(plan, answer) do
+    others = List.delete(plan.limits, @unasked)
+
+    {incus, limits} =
+      case answer do
+        {:ok, names} ->
+          {%{asked: true, projects: names}, others}
+
+        {:error, why} ->
+          {%{asked: true, problem: why},
+           ["Incus projects without instances do not show, because asking Incus failed." | others]}
+      end
+
+    plan = plan |> Map.delete(:id) |> Map.merge(%{incus: incus, limits: limits})
     Map.put(plan, :id, id(plan))
   end
 
@@ -638,8 +660,7 @@ defmodule Omacus.Setup.Plan do
       else: []
     ) ++
       [
-        "Incus projects without instances do not show. Finding them means asking Incus, which can " <>
-          "start it, so that needs separate approval.",
+        @unasked,
         "Whether the router serves #{look.input.target} is not known. Whoever runs ExOS can tell.",
         "Accounts, groups and access lists that are not in /etc/passwd, /etc/group or the file " <>
           "modes do not show.",

@@ -67,7 +67,7 @@ The last run, on 25 December 2026, found no difference other than the expected o
 
 | | |
 | --- | --- |
-| Omacus | `2c85c6a2ccbd1daf99072e931c43861b32d131a7f102752b75228b8b4fd396e8` |
+| Omacus | `d8d2bbca38a66fac172e807a762ef01c8ef63c85432af9d90eeea071861e024c` |
 | Desktop | `004b5398325397b3de3a7877b20342dfcf728118`, a local release build, not the candidate that its CI retains |
 | Architecture | x86-64. ARM64 did not run |
 

@@ -32,7 +32,7 @@ packaging/build.py OUTPUT --release _build/prod/rel/omacusd --desktop ARCHIVE MA
 
 Use `--headless-only` in place of `--desktop` where there is no desktop build. If the last packages have a desktop, that is refused.
 
-The packages are built and checked in a new directory. Then they get their place in `OUTPUT/ARCHITECTURE/VERSION`, and the link `current` is moved to them in one step. If anything fails before that, `current` still names the last packages, and their files are unchanged. Older versions stay for a rollback and are never replaced. To package the same version again, raise `RELEASE_NUMBER` in `build.py`. A build that is killed can leave a directory `.new-…`, which can be deleted.
+The packages are built and checked in a new directory. Then they get their place in `OUTPUT/ARCHITECTURE/VERSION`, and the link `current` is moved to them in one step. If anything fails before that, `current` still names the last packages, and their files are unchanged. Older versions stay for a rollback and are never replaced. Only one build at a time can use the same directory. To package the same version again, raise `RELEASE_NUMBER` in `build.py`. A build that is killed can leave a directory `.new-…`, which can be deleted.
 
 If a build is stopped in its last moment, `OUTPUT/ARCHITECTURE/VERSION` can exist while `current` still names the last pair. The next build then refuses that version as existing already. Nothing uses the directory yet, so check that `current` names another one, delete it and build again.
 
@@ -78,7 +78,7 @@ In this order, for the desktop:
 
 For the service, every program in the release must be for the architecture that the release names, and may link only to allowed libraries. No graphics library is among them.
 
-At the end, both finished packages are read again. A file that does not belong there, an install script, another owner or another mode stops the build.
+At the end, both finished packages are read again and compared with what went into them. A file that is missing, changed or does not belong there, an install script, another owner or another mode stops the build.
 
 ## Tests
 

@@ -165,6 +165,9 @@ small = WORK / "release"
 (small / "releases/start_erl.data").write_text("1 0.2.0")
 (small / "releases/0.2.0/env.sh").write_text(f"build={ARCH}\n")
 program(small / "bin/example")
+for name in ("omacus", "omacusd"):
+    (small / "bin" / name).write_text("#!/bin/sh\n")
+    (small / "bin" / name).chmod(0o755)
 
 real = definitions("real")
 result = build(real, WORK / "none", RELEASE, "/dev/null", "/dev/null")
@@ -301,66 +304,97 @@ if ARCH == "x86_64":
     ok("a pin that is not complete is refused")
 
     refused("the desktop left out", "so new ones need one too", real, small)
-    refused("the same version again", "packages are never replaced", real, RELEASE, *good)
-    ok("a pair is not replaced by the service alone or by the same version")
-
-    def release(name, message, change):
-        copy = WORK / "bad-release"
-        shutil.rmtree(copy, ignore_errors=True)
-        shutil.copytree(small, copy)
-        change(copy)
-        refused(name, message, real, copy, *good)
-
-    def foreign_program(copy):
-        path = copy / "bin/example"
-        path.write_bytes(path.read_bytes()[:18] + (183).to_bytes(2, "little") + path.read_bytes()[20:])
-    release("a graphics library", "no review has allowed: libwayland-client.so.0",
-            lambda copy: program(copy / "bin/window", "libwayland-client.so.0"))
-    release("a program for ARM64", "example is not for x86_64", foreign_program)
-    release("a link", "something else than files", lambda copy: (copy / "bin/link").symlink_to("/etc/passwd"))
-    ok("a release with a graphics library, a foreign program or a link is refused")
-
-    def definition(name, message, *change):
-        shutil.rmtree(WORK / "bad", ignore_errors=True)
-        copy = definitions("bad", change)
-        refused(name, message, copy, small, *invented().write(copy))
-
-    build_file, copied = "omacus/PKGBUILD", '  ln -s ../lib/omacus/bin/omacus "$pkgdir/usr/bin/omacus"\n'
-    definition("makepkg fails", "makepkg failed", (build_file, copied, copied + "  false\n"))
-    definition("a unit file", "omacus contains usr/lib/systemd", (
-        build_file, copied, copied + '  install -Dm644 /dev/null "$pkgdir/usr/lib/systemd/system/omacus.service"\n'))
-    definition("a writable directory", "has the mode 0777", (build_file, copied, copied + '  chmod 777 "$pkgdir/usr/lib/omacus"\n'))
-    definition("another account's file", "does not belong to root", (
-        build_file, copied, copied + '  chown 1 "$pkgdir/usr/lib/omacus/bin/example"\n'))
-    definition("an install script", "omacus contains .INSTALL", (
-        build_file, "pkgname=omacus\n", 'pkgname=omacus\ninstall=x.install\necho "post_install() { :; }" >x.install\n'))
-    ok("a failed or changed definition replaces nothing, though the desktop was packaged already")
-
-    shutil.rmtree(WORK / "bad")
-    copy = definitions("bad", [(build_file, copied, copied + '  touch "$HOME/waiting"\n  sleep 60\n')])
-    files = invented().write(copy)
-    before = state(WORK / "good")
-    process = subprocess.Popen([sys.executable, "-B", copy / "build.py", WORK / "good", "--release", small, "--desktop", *files],
-                               start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    while not (waiting := list((WORK / "good/x86_64").glob(".new-*/waiting"))):
-        assert process.poll() is None, "it ended before it was killed"
-        time.sleep(0.05)
-    os.killpg(process.pid, signal.SIGKILL)
-    process.wait()
-    left = str(waiting[0].parent)
-    now = [item for item in state(WORK / "good") if not item[0].startswith(left)]
-    assert now == before
-    shutil.rmtree(left)
-    ok("a build that is killed replaces nothing")
+    ok("a pair is not replaced by the service alone")
 else:
-    copy = definitions("bad")
-    item = Desktop(b"\x7fELF" + b"\0" * 64)
-    refused("the desktop on ARM64", f"there is no desktop build for {ARCH} yet", copy, small, *item.write(copy))
     result = build(real, WORK / "good", RELEASE)
     assert result.returncode == 0, result.stderr
     current = WORK / "good" / ARCH / "current"
     assert [path.name.rsplit("-", 3)[0] for path in current.iterdir()] == ["omacus"]
+    copy = definitions("bad")
+    item = Desktop(b"\x7fELF" + b"\0" * 64)
+    refused("the desktop on ARM64", f"there is no desktop build for {ARCH} yet", copy, small, *item.write(copy))
     ok("there is a package of the service, and none of the desktop, for ARM64")
+
+
+def candidate(copy):
+    """What to build besides the service here."""
+    return invented().write(copy) if ARCH == "x86_64" else ()
+
+
+refused("the same version again", "packages are never replaced", real, RELEASE, *candidate(real))
+ok("the same version is not packaged again")
+
+
+def release(name, message, change):
+    copy = WORK / "bad-release"
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(small, copy)
+    change(copy)
+    refused(name, message, real, copy, *candidate(real))
+
+
+def foreign_program(copy):
+    path = copy / "bin/example"
+    other = 183 if ARCH == "x86_64" else 62
+    path.write_bytes(path.read_bytes()[:18] + other.to_bytes(2, "little") + path.read_bytes()[20:])
+
+
+release("a graphics library", "no review has allowed: libwayland-client.so.0",
+        lambda copy: program(copy / "bin/window", "libwayland-client.so.0"))
+release("a program for the other architecture", f"example is not for {ARCH}", foreign_program)
+release("no command", "has no command omacus", lambda copy: (copy / "bin/omacus").unlink())
+release("a link", "something else than files", lambda copy: (copy / "bin/link").symlink_to("/etc/passwd"))
+ok("a release with a graphics library, a foreign program, a link or no command is refused")
+
+
+def definition(name, message, *change):
+    shutil.rmtree(WORK / "bad", ignore_errors=True)
+    copy = definitions("bad", change)
+    refused(name, message, copy, small, *candidate(copy))
+
+
+build_file, copied = "omacus/PKGBUILD", '  ln -s ../lib/omacus/bin/omacus "$pkgdir/usr/bin/omacus"\n'
+definition("makepkg fails", "makepkg failed", (build_file, copied, copied + "  false\n"))
+definition("a unit file", "omacus contains usr/lib/systemd", (
+    build_file, copied, copied + '  install -Dm644 /dev/null "$pkgdir/usr/lib/systemd/system/omacus.service"\n'))
+definition("a writable directory", "has the mode 0777", (build_file, copied, copied + '  chmod 777 "$pkgdir/usr/lib/omacus"\n'))
+without = copied + '  rm "$pkgdir/%s"\n'
+definition("no command", "omacus is without usr/bin/omacus", (build_file, copied, ""))
+definition("no program", "omacus is without usr/lib/omacus/bin/example", (build_file, copied, without % "usr/lib/omacus/bin/example"))
+definition("a changed program", "usr/lib/omacus/bin/example was changed", (
+    build_file, copied, copied + '  echo >>"$pkgdir/usr/lib/omacus/bin/example"\n'))
+definition("a program that cannot run", "usr/lib/omacus/bin/omacusd has the mode 0644", (
+    build_file, copied, copied + '  chmod 644 "$pkgdir/usr/lib/omacus/bin/omacusd"\n'))
+definition("another account's file", "does not belong to root", (
+    build_file, copied, copied + '  chown 1 "$pkgdir/usr/lib/omacus/bin/example"\n'))
+definition("an install script", "omacus contains .INSTALL", (
+    build_file, "pkgname=omacus\n", 'pkgname=omacus\ninstall=x.install\necho "post_install() { :; }" >x.install\n'))
+if ARCH == "x86_64":
+    last = '  install -Dm644 "$startdir"/licenses/*.txt -t "$pkgdir/usr/share/licenses/omacus-desktop"\n'
+    for path in ("usr/bin/omacus-desktop", "usr/share/omacus-desktop/pin.json",
+                 "usr/share/licenses/omacus-desktop/Lucide-LICENSE.txt"):
+        definition(f"no {path}", f"omacus-desktop is without {path}", (
+            "omacus-desktop/PKGBUILD", last, last + f'  rm "$pkgdir/{path}"\n'))
+ok("a definition that fails, leaves something out, adds something or changes it replaces nothing")
+
+shutil.rmtree(WORK / "bad")
+copy = definitions("bad", [(build_file, copied, copied + '  touch "$HOME/waiting"\n  sleep 60\n')])
+which = ["--desktop", *invented().write(copy)] if ARCH == "x86_64" else ["--headless-only"]
+before = state(WORK / "good")
+process = subprocess.Popen([sys.executable, "-B", copy / "build.py", WORK / "good", "--release", small, *which],
+                           start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+while not (waiting := list((WORK / "good" / ARCH).glob(".new-*/waiting"))):
+    assert process.poll() is None, "it ended before it was killed"
+    time.sleep(0.05)
+refused("a second build", "another build is running", real, small)
+os.killpg(process.pid, signal.SIGKILL)
+process.wait()
+left = str(waiting[0].parent)
+now = [item for item in state(WORK / "good") if not item[0].startswith(left)]
+assert now == before
+shutil.rmtree(left)
+refused("after it was killed", "packages are never replaced", real, RELEASE, *candidate(real))
+ok("a second build at the same time is refused, and one that is killed replaces nothing and blocks nothing")
 
 # For the installation test: a service that speaks another protocol, and the distribution.
 newer = definitions("newer", [("build.py", "OWNER_PROTOCOL = 1", "OWNER_PROTOCOL = 2"),
@@ -369,6 +403,7 @@ result = build(newer, WORK / "newer", RELEASE)
 assert result.returncode == 0, result.stderr
 system = depends(next(current.glob("omacus-[0-9]*")))
 graphics = [name for path in current.glob("omacus-desktop-*") for name in depends(path) if name not in system]
+print("The service depends on", *system)
 example_package("example-system", system)
 if graphics:
     example_package("example-graphics", graphics)

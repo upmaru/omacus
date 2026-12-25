@@ -9,6 +9,7 @@ OUTPUT/ARCHITECTURE/current name it. Whatever fails before leaves the last packa
 as they were. The rules are in docs/packages.md.
 """
 import argparse
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -50,19 +51,12 @@ DESKTOP = BASE | {
     "libwayland-client.so.0": "libwayland-client.so=0-64",
     "libxkbcommon.so.0": "libxkbcommon.so=0-64",
 }
+APP_ID = "com.upmaru.omacus.app"
+# What docs/candidates.md of the desktop app says a product must ship.
+LICENSES = ("HostGrotesk-OFL.txt", "JetBrainsMono-OFL.txt", "Lucide-LICENSE.txt")
 MACHINES = {"x86_64": "Advanced Micro Devices X86-64", "aarch64": "AArch64"}
 
-# Everything each package may contain. A directory ends in a slash and stands for all in it.
-CONTENTS = {
-    "omacus": ["usr/bin/omacus", "usr/lib/omacus/"],
-    "omacus-desktop": [
-        "usr/bin/omacus-desktop",
-        "usr/share/applications/com.upmaru.omacus.app.desktop",
-        "usr/share/icons/hicolor/scalable/apps/com.upmaru.omacus.app.svg",
-        "usr/share/licenses/omacus-desktop/",
-        "usr/share/omacus-desktop/pin.json",
-    ],
-}
+# The only link in the packages, and where it leads.
 LINKS = {"usr/bin/omacus": "../lib/omacus/bin/omacus"}
 
 
@@ -102,10 +96,12 @@ def check_release(release):
             if program:
                 libraries |= linked(path, arch[0])
     require(libraries, "the release has no programs")
+    for name in ("omacus", "omacusd"):
+        require(os.access(release / "bin" / name, os.X_OK), f"the release has no command {name}")
     return version.replace("-", "_"), arch[0], packages(libraries, HEADLESS, "the service")
 
 
-def make(name, work, variables):
+def make(name, work, variables, files):
     """Run makepkg on a copy of the definition, as an ordinary user."""
     definition = work / name
     shutil.copytree(HERE / name, definition)
@@ -117,31 +113,36 @@ def make(name, work, variables):
     run("makepkg", "--config", str(HERE / "makepkg.conf"), "--nodeps", cwd=definition,
         env=environment, stdin=subprocess.DEVNULL)
     package, = (work / "packages").glob(f"{name}-{variables['OMACUS_VERSION']}-*")
-    inspect(name, package)
+    inspect(name, package, files)
 
 
-def inspect(name, package):
-    """The finished package has only what is listed above, and nothing that runs on installing."""
+def inspect(name, package, files):
+    """The finished package has exactly these files, and nothing that runs on installing.
+
+    `files` has the path of each in the package and where it comes from.
+    """
     plain = package.parent.parent / "plain.tar"
     run("bsdtar", "--format", "pax", "-cf", str(plain), f"@{package}")
+    missing = set(files)
+    directories = {str(above) for path in files for above in Path(path).parents}
     with tarfile.open(plain) as archive:
-        entries = archive.getmembers()
-    allowed = CONTENTS[name]
-    for entry in entries:
-        path = entry.name
-        if path in (".PKGINFO", ".BUILDINFO", ".MTREE"):
-            continue
-        inside = any(path == item or (item.endswith("/") and (path + "/").startswith(item))
-                     for item in allowed)
-        above = entry.isdir() and any(item.startswith(path + "/") for item in allowed)
-        require(inside or above, f"{name} contains {path}")
-        require(entry.uid == entry.gid == 0, f"{path} does not belong to root")
-        if entry.issym():
-            require(LINKS.get(path) == entry.linkname, f"{path} is a link to {entry.linkname}")
-        else:
-            require(entry.isreg() or entry.isdir(), f"{path} is no plain file")
-            require(entry.mode & 0o7777 in ((0o755,) if entry.isdir() else (0o644, 0o755)),
-                    f"{path} has the mode {entry.mode & 0o7777:04o}")
+        for entry in archive:
+            path = entry.name
+            if path in (".PKGINFO", ".BUILDINFO", ".MTREE"):
+                continue
+            require(path in (directories if entry.isdir() else files), f"{name} contains {path}")
+            require(entry.uid == entry.gid == 0, f"{path} does not belong to root")
+            missing.discard(path)
+            mode = 0o755
+            if entry.issym():
+                require(LINKS.get(path) == entry.linkname, f"{path} is a link to {entry.linkname}")
+                continue
+            if not entry.isdir():
+                require(entry.isreg() and path not in LINKS, f"{path} is not the expected kind of file")
+                require(archive.extractfile(entry).read() == files[path].read_bytes(), f"{path} was changed")
+                mode = 0o755 if files[path].stat().st_mode & 0o100 else 0o644
+            require(entry.mode & 0o7777 == mode, f"{path} has the mode {entry.mode & 0o7777:04o}")
+    require(not missing, f"{name} is without {', '.join(sorted(missing)[:3])}")
     plain.unlink()
 
 
@@ -150,6 +151,21 @@ def build(output, release, candidate):
     number = str(RELEASE_NUMBER)
     place = output / arch
     place.mkdir(parents=True, exist_ok=True)
+    # One build at a time, or a slower one could undo what this one found out. Linux ends
+    # the lock with the program, in whatever way that ends.
+    lock = os.open(place, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(lock)
+        raise ValueError(f"another build is running in {place}") from None
+    try:
+        return build_locked(place, version, number, arch, libraries, release, candidate)
+    finally:
+        os.close(lock)
+
+
+def build_locked(place, version, number, arch, libraries, release, candidate):
     final, current = place / f"{version}-{number}", place / "current"
     require(not final.exists(), f"{final} exists already, and packages are never replaced")
     work = Path(tempfile.mkdtemp(prefix=".new-", dir=place))
@@ -165,18 +181,30 @@ def build(output, release, candidate):
             checked = work / "checked"
             checked.mkdir()
             (checked / desktop.APP).write_bytes(binary)
+            (checked / desktop.APP).chmod(0o755)
             (checked / desktop.ICON).write_bytes(icon)
             # The manifest also lists what the program loads later, which only it can tell.
             missing = sorted(linked(checked / desktop.APP, arch) - set(pin["libraries"]))
             require(not missing, f"the desktop needs libraries that it does not list: {', '.join(missing)}")
+            source = HERE / "omacus-desktop"
+            files = {
+                "usr/bin/omacus-desktop": checked / desktop.APP,
+                f"usr/share/icons/hicolor/scalable/apps/{APP_ID}.svg": checked / desktop.ICON,
+                f"usr/share/applications/{APP_ID}.desktop": source / f"{APP_ID}.desktop",
+                "usr/share/omacus-desktop/pin.json": pin_file,
+                **{f"usr/share/licenses/omacus-desktop/{name}": source / "licenses" / name for name in LICENSES},
+            }
             make("omacus-desktop", work, common | {
                 "OMACUS_DESKTOP": str(checked),
-                "OMACUS_LIBRARIES": " ".join(packages(pin["libraries"], DESKTOP, "the desktop"))})
+                "OMACUS_LIBRARIES": " ".join(packages(pin["libraries"], DESKTOP, "the desktop"))}, files)
         else:
             require(not list(current.glob("omacus-desktop-*")),
                     "the last packages have a desktop, so new ones need one too")
+        files = {f"usr/lib/omacus/{path.relative_to(release)}": path
+                 for path in release.rglob("*") if path.is_file()}
+        files["usr/bin/omacus"] = release / "bin/omacus"
         make("omacus", work, common | {
-            "OMACUS_RELEASE": str(release.resolve()), "OMACUS_LIBRARIES": " ".join(libraries)})
+            "OMACUS_RELEASE": str(release.resolve()), "OMACUS_LIBRARIES": " ".join(libraries)}, files)
 
         (work / "packages").rename(final)
         (work / "current").symlink_to(final.name)

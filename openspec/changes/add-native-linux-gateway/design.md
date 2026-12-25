@@ -49,7 +49,21 @@ If the peer or protocol is incompatible, stop and explain the failure. When the 
 
 Omacus owns the Arch packages, dependencies, upgrades and rollback. The CLI and systemd gateway install and run without graphics libraries or a desktop session. An optional desktop package consumes versioned x86-64 and ARM64 Linux archives with their resources. Build a package for each architecture from its own archive. For each archive, record the reviewed SHA-256, upstream revision, target, required libraries and supported owner protocol. Check the digest before extraction and reject missing resources, target mismatches or incompatible versions before publishing. Test the exact package pair. Update through the distribution package manager and preserve a compatible rollback pair.
 
-Use native Wayland for the workspace. An embedded browser is unnecessary. An optional Quickshell plugin and Hyprland shortcut can open the trusted window. Expose only minimal status in the shell. Never place credentials, approvals or private task details there. The desktop can map the Omarchy palette to accessible theme colors and fall back to its own theme. Test without the plugin or a custom theme. Closing or uninstalling the desktop leaves the service, grants and running work intact.
+Use native Wayland for the workspace. An embedded browser is unnecessary. The desktop can map the Omarchy palette to accessible theme colors and fall back to its own theme. Test without the plugin or a custom theme. Closing or uninstalling the desktop leaves the service, grants and running work intact.
+
+#### The bar widget
+
+A third package, `omacus-shell`, has a plugin for the Omarchy bar and an example of a Hyprland shortcut. Neither the service nor the desktop needs it. It only adds files below `/usr/share`. The owner turns the plugin on with Omarchy's own commands, which change the owner's files, and copies the shortcut by hand.
+
+- **What it shows.** One icon and one word for the state of Omacus, with an explanation in the tooltip. The words and meanings are those of the desktop's Now screen. The host ID stays out of the bar, like credentials, approvals and tasks.
+- **Where it gets that.** Only from `/usr/bin/omacus status --json`. The command already verifies the service, so the widget has no socket code. Its exit code and its output have to agree. Anything else is an unreadable answer, and no output is ever displayed.
+- **Each call stands alone.** The widget says what a newly opened app would say. An open app that loses the service keeps the last status and says "Not answering", where the widget says "Offline", because the command keeps nothing.
+- **How often it asks.** Every 60 seconds, because each call starts a whole Erlang system. It also asks when the pointer reaches the widget and the last call is more than 10 seconds old, so that what the owner looks at is recent. It does not ask while the session is locked.
+- **One call at a time.** The plugin has one background part for all monitors, which owns the call. The command gives up after 10 seconds. The widget ends it after 15, or once it prints more than 4 KiB. The call also ends when the widget is turned off or the shell stops.
+- **No old state.** An answer older than 85 seconds, for example after sleep, gives way to "Connecting".
+- **Opening the desktop.** A click runs `/usr/bin/omacus-desktop`, or focuses its window if there is one. Without the program the tooltip says that it is not installed, and nothing opens.
+
+The package depends on Omarchy and not on `omacus` or `omacus-desktop`. As with the desktop, a dependency would let the removal of the widget remove the service too.
 
 ### 7. Pair an agent as root
 

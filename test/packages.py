@@ -186,8 +186,8 @@ if ARCH == "x86_64":
     assert result.returncode == 0, result.stderr
     current = WORK / "good/x86_64/current"
     names = sorted(path.name.rsplit("-", 3)[0] for path in current.iterdir())
-    assert names == ["omacus", "omacus-desktop"], names
-    versions = {path.name.split("-", 1)[1].removeprefix("desktop-") for path in current.iterdir()}
+    assert names == ["omacus", "omacus-desktop", "omacus-shell"], names
+    versions = {tuple(path.name.rsplit("-", 3)[1:3]) for path in current.iterdir()}
     assert len(versions) == 1, versions
     app = next(current.glob("omacus-desktop-*"))
 
@@ -197,7 +197,7 @@ if ARCH == "x86_64":
     assert packaged("usr/bin/omacus-desktop") == invented().binary
     assert packaged("usr/share/icons/hicolor/scalable/apps/com.upmaru.omacus.app.svg") == FILES["mark.svg"]
     assert packaged("usr/share/omacus-desktop/pin.json") == (real / "omacus-desktop/pin.json").read_bytes()
-    ok("a good archive and the release become a pair with one version, and the program is unchanged")
+    ok("a good archive and the release become packages with one version, and the program is unchanged")
 
     def bad(name, message, change, digests=True):
         copy = WORK / "bad"
@@ -309,11 +309,12 @@ else:
     result = build(real, WORK / "good", RELEASE)
     assert result.returncode == 0, result.stderr
     current = WORK / "good" / ARCH / "current"
-    assert [path.name.rsplit("-", 3)[0] for path in current.iterdir()] == ["omacus"]
+    names = sorted(path.name.rsplit("-", 3)[0] for path in current.iterdir())
+    assert names == ["omacus", "omacus-shell"], names
     copy = definitions("bad")
     item = Desktop(b"\x7fELF" + b"\0" * 64)
     refused("the desktop on ARM64", f"there is no desktop build for {ARCH} yet", copy, small, *item.write(copy))
-    ok("there is a package of the service, and none of the desktop, for ARM64")
+    ok("there are packages of the service and the widget, and none of the desktop, for ARM64")
 
 
 def candidate(copy):
@@ -375,7 +376,21 @@ if ARCH == "x86_64":
                  "usr/share/licenses/omacus-desktop/Lucide-LICENSE.txt"):
         definition(f"no {path}", f"omacus-desktop is without {path}", (
             "omacus-desktop/PKGBUILD", last, last + f'  rm "$pkgdir/{path}"\n'))
+widget = '  install -Dm644 "$startdir/README.md" -t "$pkgdir/usr/share/doc/omacus-shell"\n'
+for name, message, extra in (
+        ("a widget without a part", "omacus-shell is without usr/share/omacus-shell/plugin/Service.qml",
+         'rm "$pkgdir/usr/share/omacus-shell/plugin/Service.qml"'),
+        ("a widget that turns itself on", "omacus-shell contains etc", 'install -Dm644 /dev/null "$pkgdir/etc/skel/.config/omarchy/shell.json"'),
+        ("a changed widget", "Status.js was changed", 'echo >>"$pkgdir/usr/share/omacus-shell/plugin/Status.js"')):
+    definition(name, message, ("omacus-shell/PKGBUILD", widget, f"{widget}  {extra}\n"))
 ok("a definition that fails, leaves something out, adds something or changes it replaces nothing")
+
+shells = list((WORK / "good" / ARCH / "current").glob("omacus-shell-*-any.pkg.tar.zst"))
+assert len(shells) == 1, shells
+others = [path for path in (WORK / "good" / ARCH / "current").iterdir() if path not in shells]
+assert not any("omacus" in need for need in depends(shells[0])), depends(shells[0])
+assert not any("omacus" in need or "omarchy" in need for path in others for need in depends(path))
+ok("no package needs the widget, and the widget needs none of the others")
 
 shutil.rmtree(WORK / "bad")
 copy = definitions("bad", [(build_file, copied, copied + '  touch "$HOME/waiting"\n  sleep 60\n')])
@@ -407,4 +422,5 @@ print("The service depends on", *system)
 example_package("example-system", system)
 if graphics:
     example_package("example-graphics", graphics)
+example_package("example-omarchy", [name for name in depends(shells[0]) if name not in system])
 print(f"{passed} checks passed on {ARCH}")

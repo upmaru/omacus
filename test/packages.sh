@@ -14,6 +14,7 @@ machine=$(uname -m)
 good=("$packages/good/$machine/current"/omacus-[0-9]*)
 newer=("$packages/newer/$machine/current"/omacus-[0-9]*)
 desktop=("$packages/good/$machine/current"/omacus-desktop-*)
+shell=$(echo "$packages/good/$machine/current"/omacus-shell-*-any.pkg.tar.zst)
 [ -e "${desktop[0]}" ] || desktop=()
 [ "$machine" != x86_64 ] || [ ${#desktop[@]} = 1 ] || fail "no desktop package"
 
@@ -142,6 +143,34 @@ LIST
   [ "$(kept)" = "$data" ] || fail "the data changed"
   pass "removing the desktop with its dependencies leaves the service, the command and the data"
 fi
+
+works -D --asdeps omacus
+refuses "the widget without Omarchy" "could not satisfy dependencies" -U "$shell"
+works -U $packages/example/example-omarchy-*
+before=$(files)
+works -U "$shell"
+[[ "$out" != *scriptlet* ]] || fail "it runs a script: $out"
+works -Qkk omacus-shell
+[[ "$out" == *" 0 altered files"* ]] || fail "not as packaged: $out"
+listed omacus-shell | grep -v '/$' | LC_ALL=C sort >/tmp/listed
+diff /tmp/listed - <<'LIST' || fail "the widget has other files"
+usr/share/doc/omacus-shell/README.md
+usr/share/omacus-shell/hyprland-shortcut.lua
+usr/share/omacus-shell/plugin/BarWidget.qml
+usr/share/omacus-shell/plugin/Service.qml
+usr/share/omacus-shell/plugin/Status.js
+usr/share/omacus-shell/plugin/i18n/en.json
+usr/share/omacus-shell/plugin/manifest.json
+LIST
+more=$(diff <(echo "$before") <(files) | grep '^[<>]' | grep -vE '^> (usr/share/(doc/)?omacus-shell[/ ]|usr/share(/doc)? d|omacus-shell )') || true
+[ -z "$more" ] || fail "installing the widget changed more: $more"
+works -Rns omacus-shell
+[ "$(files)" = "$before" ] || fail "removing the widget changed more: $(diff <(echo "$before") <(files))"
+running "without the widget"
+[ "$(pgrep -u $service beam.smp)" = "$process" ] || fail "the service was restarted"
+[ "$(kept)" = "$data" ] || fail "the data changed"
+works -Rns example-omarchy
+pass "the widget installs only its own files, and removing it with its dependencies leaves the service"
 
 pkill -TERM -u $service beam.smp
 while pgrep -u $service beam.smp >/dev/null; do sleep 0.1; done

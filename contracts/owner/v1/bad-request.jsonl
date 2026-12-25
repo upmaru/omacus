@@ -1,0 +1,4 @@
+{"from":"service","message":{"type":"hello","protocol":1,"service_version":"0.1.0","capabilities":["status"]}}
+{"from":"client","message":{"type":"pair","name":"example"}}
+{"from":"service","message":{"type":"error","code":"bad_request"}}
+{"closes":"service"}

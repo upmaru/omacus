@@ -1,0 +1,28 @@
+{"expects":"hello","why":"Not JSON","line":"hello"}
+{"expects":"hello","why":"Not an object","line":"[1]"}
+{"expects":"hello","why":"No protocol","line":"{\"type\":\"hello\",\"service_version\":\"0.1.0\",\"capabilities\":[\"status\"]}"}
+{"expects":"hello","why":"Protocol is text","line":"{\"type\":\"hello\",\"protocol\":\"1\",\"service_version\":\"0.1.0\",\"capabilities\":[\"status\"]}"}
+{"expects":"hello","why":"Protocol is zero","line":"{\"type\":\"hello\",\"protocol\":0,\"service_version\":\"0.1.0\",\"capabilities\":[\"status\"]}"}
+{"expects":"hello","why":"Protocol is over 65535","line":"{\"type\":\"hello\",\"protocol\":65536,\"service_version\":\"0.1.0\",\"capabilities\":[\"status\"]}"}
+{"expects":"hello","why":"No service version","line":"{\"type\":\"hello\",\"protocol\":1,\"capabilities\":[\"status\"]}"}
+{"expects":"hello","why":"Service version is a number","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":1,\"capabilities\":[\"status\"]}"}
+{"expects":"hello","why":"Service version is empty","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"\",\"capabilities\":[\"status\"]}"}
+{"expects":"hello","why":"Service version is over 64 characters","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"11111111111111111111111111111111111111111111111111111111111111111\",\"capabilities\":[\"status\"]}"}
+{"expects":"hello","why":"Service version has a line break","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1\\n0\",\"capabilities\":[\"status\"]}"}
+{"expects":"hello","why":"No capabilities","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1.0\"}"}
+{"expects":"hello","why":"Capabilities is text","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1.0\",\"capabilities\":\"status\"}"}
+{"expects":"hello","why":"Capabilities is an object","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1.0\",\"capabilities\":{\"status\":true}}"}
+{"expects":"hello","why":"A capability is not text","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1.0\",\"capabilities\":[\"status\",1]}"}
+{"expects":"hello","why":"Capabilities is empty","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1.0\",\"capabilities\":[]}"}
+{"expects":"hello","why":"Capabilities lacks status","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1.0\",\"capabilities\":[\"example\"]}"}
+{"expects":"hello","why":"Status before the greeting","line":"{\"type\":\"status\",\"target\":\"exos-example-1\",\"health\":\"ready\"}"}
+{"expects":"hello","why":"Unknown error code","line":"{\"type\":\"error\",\"code\":\"example\"}"}
+{"expects":"status","why":"Second greeting","line":"{\"type\":\"hello\",\"protocol\":1,\"service_version\":\"0.1.0\",\"capabilities\":[\"status\"]}"}
+{"expects":"status","why":"Unknown type","line":"{\"type\":\"example\"}"}
+{"expects":"status","why":"No target","line":"{\"type\":\"status\",\"health\":\"ready\"}"}
+{"expects":"status","why":"Empty target","line":"{\"type\":\"status\",\"target\":\"\",\"health\":\"ready\"}"}
+{"expects":"status","why":"Target has a space","line":"{\"type\":\"status\",\"target\":\"exos example\",\"health\":\"ready\"}"}
+{"expects":"status","why":"Target has a line break","line":"{\"type\":\"status\",\"target\":\"exos\\nexample\",\"health\":\"ready\"}"}
+{"expects":"status","why":"Target is over 128 characters","line":"{\"type\":\"status\",\"target\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"health\":\"ready\"}"}
+{"expects":"status","why":"No health","line":"{\"type\":\"status\",\"target\":\"exos-example-1\"}"}
+{"expects":"status","why":"Unknown health","line":"{\"type\":\"status\",\"target\":\"exos-example-1\",\"health\":\"stopped\"}"}

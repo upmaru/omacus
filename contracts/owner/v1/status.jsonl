@@ -1,0 +1,12 @@
+{"from":"service","message":{"type":"hello","protocol":1,"service_version":"0.1.0","capabilities":["status"]}}
+{"from":"client","message":{"type":"watch"}}
+{"from":"service","message":{"type":"status","target":"exos-example-1","health":"starting"}}
+{"client":"current"}
+{"from":"service","message":{"type":"status","target":"exos-example-1","health":"ready"}}
+{"wait_seconds":10}
+{"from":"service","message":{"type":"status","target":"exos-example-1","health":"ready"}}
+{"wait_seconds":4}
+{"from":"service","message":{"type":"status","target":"exos-example-1","health":"failed"}}
+{"wait_seconds":10}
+{"from":"service","message":{"type":"status","target":"exos-example-1","health":"ready"}}
+{"closes":"client"}

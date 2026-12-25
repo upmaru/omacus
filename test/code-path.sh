@@ -130,14 +130,14 @@ chmod 700 /tmp/closed
 wanted=$(cd / && result 1000 $command status)
 for directory in /tmp/closed /tmp/gone; do
   out=$(cd $directory && { [ $directory != /tmp/gone ] || rmdir /tmp/gone; } && result 1000 $command status)
-  # Bash itself may complain about the directory before the command can leave it.
-  [ "$(grep -v 'getcwd: cannot access parent directories' <<<"$out")" = "$wanted" ] || fail "in $directory: $out"
+  # The shell itself may complain about the directory before the command can leave it.
+  [ "$(grep -Ev 'getcwd: cannot access parent directories|: getcwd\(\) failed: ' <<<"$out")" = "$wanted" ] || fail "in $directory: $out"
 done
 mkdir /tmp/gone
 # A file of that name in / must not be taken instead.
 cp /tmp/plan.json /plan.json
 out=$(cd /tmp/gone && rmdir /tmp/gone && result 0 $command setup review plan.json)
-[ "$(grep -v 'getcwd: cannot access parent directories' <<<"$out")" = $'The current directory cannot be read. Name the plan with its whole path.\nexit 2' ] || fail "a directory that is gone: $out"
+[ "$(grep -Ev 'getcwd: cannot access parent directories|: getcwd\(\) failed: ' <<<"$out")" = $'The current directory cannot be read. Name the plan with its whole path.\nexit 2' ] || fail "a directory that is gone: $out"
 pass "a directory that is closed or gone does not matter to the other commands"
 
 # The service, started by hand from the worst directory. The unit names its own.

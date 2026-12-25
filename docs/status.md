@@ -67,7 +67,7 @@ The last run, on 25 December 2026, found no difference other than the expected o
 
 | | |
 | --- | --- |
-| Omacus | `d8d2bbca38a66fac172e807a762ef01c8ef63c85432af9d90eeea071861e024c` |
+| Omacus | `5f3d7ac2a6934b4700426c67759cd4a8481634723e5c6da6235dadfbc2ad3f30` |
 | Desktop | `004b5398325397b3de3a7877b20342dfcf728118`, a local release build, not the candidate that its CI retains |
 | Architecture | x86-64. ARM64 did not run |
 
@@ -79,5 +79,5 @@ The last run, on 25 December 2026, found no difference other than the expected o
 The two are meant to differ in three cases. The script checks each one:
 
 - When a service that was verified stops or falls silent, the app keeps the last target and health and marks them as stale. The command has nothing to keep.
-- When the service freezes, the command reports `lost` after 10 seconds. The app reports it after 30 seconds without a status.
+- When the service freezes, the command reports `lost` after 10 seconds. The app reports it after 30 seconds without a status, which the script measures.
 - When the `omacus` account appears while the app is open, the app says it is not set up until the socket changes. A newly opened app and the command say it is not running.

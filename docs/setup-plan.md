@@ -1,6 +1,6 @@
 # Setup plan
 
-`omacus setup plan` shows the exact changes setup would make to this computer, for the owner to review. `omacus setup review` checks a saved plan again and asks for approval. **Neither changes anything, and this version of Omacus cannot install itself.** Applying an approved plan is a [separate task](../openspec/changes/add-native-linux-gateway/tasks.md).
+`omacus setup plan` shows the exact changes setup would make to this computer, for the owner to review. `omacus setup review` checks a saved plan again and asks for approval. **Neither changes anything.** [`omacus setup apply`](setup-apply.md) does, after asking again. It needs the omacus package, which does not exist yet.
 
 ```sh
 omacus setup plan --target exos-example-1
@@ -37,6 +37,7 @@ Every resource has one of four actions:
 | --- | --- | --- |
 | Package `omacus` in `/usr/lib/omacus` | The package manager | |
 | System group and account `omacus`, without a login | | |
+| `/var/lib/omacus-setup.json`, the record of what setup created | root | 0644 |
 | `/etc/omacus` | root | 0755 |
 | `/etc/omacus/service.json`, with the owner, target and router | root | 0644 |
 | `/var/lib/omacus` | omacus | 0700 |
@@ -75,7 +76,7 @@ Other changes do not matter, such as a new network bridge or a newer kernel.
 
 `review` shows the whole plan and asks for `approve` and the first 16 characters of the plan's ID. The ID is the SHA-256 of what the plan binds. Any other answer is a no, and so are Ctrl-C, the end of input, and a command without a terminal for both input and output.
 
-The approval is not kept, because nothing can use it yet. It shows what the owner agreed to, not who typed it: a program under the same account can open a terminal too.
+The approval is not kept, and `omacus setup apply` asks for its own. It shows what the owner agreed to, not who typed it: a program under the same account can open a terminal too.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -95,4 +96,4 @@ The approval is not kept, because nothing can use it yet. It shows what the owne
 | `mise run check` | The contents, every reason for not making a plan, every kind of change and every kind of answer, on invented hosts |
 | `MIX_ENV=prod mix release`, then `test/plan.sh` | The release in a real terminal on an invented host. Compares every file, process and Unix socket before and after approval, each way to cancel and each stale plan |
 
-The unit has not run under systemd yet. That belongs to the task that applies the plan.
+The unit has not run under systemd yet.

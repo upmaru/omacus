@@ -4,9 +4,15 @@ Task 1.1 is described in [docs/setup-check.md](../../../docs/setup-check.md). [C
 
 Task 1.2 is described in [docs/setup-plan.md](../../../docs/setup-plan.md). [CI run 51752877330](https://github.com/upmaru/omacus/actions/runs/51752877330) covers approval, cancellation and stale plans on x86-64 and ARM64 with invented hosts. The unit has not run under systemd yet.
 
+Task 1.3 is split. Its first part, applying a plan and undoing it, is described in [docs/setup-apply.md](../../../docs/setup-apply.md). [CI run 51759990489](https://github.com/upmaru/omacus/actions/runs/51759990489) covers it on x86-64 and ARM64 with invented hosts and a stand-in for systemd. Still open are:
+
+- The unit under a real systemd on x86-64 and ARM64: its account, directories, hardening, restart and stop. A CI runner is no evidence for Omarchy.
+- The separate question whether Incus may be asked for projects without instances.
+- The points that task 1.2 left, below.
+
 Task 1.2 leaves these points to task 1.3:
 
-- Removing Omacus keeps `/var/lib/omacus`, but a plan refuses a state directory that exists already. Setting up again after such a removal needs its own rule.
+- Removing Omacus keeps `/var/lib/omacus`, but a plan refuses a state directory that exists already. Setting up again after such a removal needs its own rule. **Proposed, not decided:** removal gives the directory to root with mode 0700 and notes that in the record. A later plan lists it for reuse only if it still matches the record, and setup asks about it separately before the new account gets it. Until this is decided, setup keeps refusing.
 - An approval shows which plan was agreed to. It is no proof that a person typed it.
 - This change chose the package path, the unit path, the hardening options and the state directory. The unit still has to prove them under systemd.
 

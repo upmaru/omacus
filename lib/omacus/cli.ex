@@ -1,19 +1,24 @@
 defmodule Omacus.CLI do
   @moduledoc "The `omacus` command."
   alias Omacus.Owner.Client
+  alias Omacus.Setup.Record
 
   @usage """
   Usage: omacus status [--json]
          omacus setup check [--json] [--router PATH]
          omacus setup plan --target ID [--owner ACCOUNT] [--router PATH] [--json]
          omacus setup review FILE
+         omacus setup apply FILE
+         omacus setup undo
 
   status        Shows the selected target and whether its service can reach ExOS.
   setup check   Says whether Omacus can be set up on this computer.
   setup plan    Shows what setup would change.
   setup review  Checks a plan saved with --json again and asks you to approve it.
+  setup apply   Asks you to approve a saved plan and then makes its changes.
+  setup undo    Removes what an interrupted setup created.
 
-  No setup command changes anything. This version cannot install Omacus.
+  Only apply and undo change anything. Both need root and the installed package.
   """
 
   # Exit codes are part of the command. Add new ones, never reuse one. Those from
@@ -29,7 +34,9 @@ defmodule Omacus.CLI do
   }
 
   def main(args) do
-    {code, out, err} = run(args)
+    # `bin/omacus` names its run, so that after a signal it can undo that one and no other.
+    run = System.get_env("OMACUS_RUN")
+    {code, out, err} = run(args, if(Record.run?(run), do: [run: run], else: []))
     IO.write(out)
     IO.write(:stderr, err)
     System.halt(code)

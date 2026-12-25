@@ -1,9 +1,9 @@
 defmodule Omacus.Setup.Command do
   @moduledoc """
-  The `omacus setup` commands. They look and ask, and never change anything.
+  The `omacus setup` commands. Only `apply` and `undo` change anything.
   """
   alias Omacus.Local
-  alias Omacus.Setup.{Check, Host, Plan}
+  alias Omacus.Setup.{Apply, Check, Host, Machine, Plan, Undo}
 
   # A plan is a few kilobytes.
   @max_file 1_000_000
@@ -32,6 +32,8 @@ defmodule Omacus.Setup.Command do
   end
 
   def run(["review", path], opts) when binary_part(path, 0, 1) != "-", do: review(path, opts)
+  def run(["apply", path], opts) when binary_part(path, 0, 1) != "-", do: apply_plan(path, opts)
+  def run(["undo"], opts), do: undo(opts)
   def run(_, _), do: :usage
 
   defp with_router(given, fun) do
@@ -76,20 +78,87 @@ defmodule Omacus.Setup.Command do
   defp owner(name, _), do: {:ok, name}
 
   defp review(path, opts) do
+    with {:ok, plan} <- agreed(path, "approve", opts) do
+      {0,
+       "\nYou approved plan #{Plan.short(plan)}, and it still holds.\n" <>
+         "Nothing was changed, and your approval is not kept. To make these changes, use " <>
+         "omacus setup apply.\n", ""}
+    end
+  end
+
+  # The approval counts for this run only.
+  defp apply_plan(path, opts) do
+    with :ok <- may_change(),
+         {:ok, plan} <- agreed(path, "apply", opts) do
+      IO.write("\nApplying. If this is interrupted, run: omacus setup undo\n")
+
+      case Apply.run(plan, opts) do
+        :ok ->
+          {0,
+           "Omacus is set up, and its service runs. To see its status, use omacus status as " <>
+             "#{plan.owner.name}.\nExOS does not trust it yet. That is a separate step.\n", ""}
+
+        {:error, reason, undone} ->
+          {code, out, err} = undone(undone)
+          code = if code == 0, do: 15, else: code
+          {code, "", "Setup failed: #{Check.printable(reason)}\n" <> out <> err}
+      end
+    end
+  end
+
+  defp undo(opts) do
+    with :ok <- may_change(), do: opts |> Undo.run() |> undone()
+  end
+
+  defp may_change do
+    with :ok <- Machine.allowed(),
+         :ok <- Machine.lock() do
+      # Ended by any signal, a run is undone from its record. Erlang would otherwise
+      # stop in its own time.
+      for signal <- [:sigterm, :sighup], do: :os.set_signal(signal, :default)
+      :ok
+    else
+      {:error, text} -> {17, "", text <> " Nothing was changed.\n"}
+    end
+  end
+
+  defp undone(:undone), do: {0, "Everything that setup created is gone again.\n", ""}
+  defp undone(:nothing), do: {0, "There is nothing to undo.\n", ""}
+
+  defp undone({:not_ours, path}) do
+    {0,
+     "#{path} is from another setup, so it was left and nothing was undone. If that setup " <>
+       "was interrupted, omacus setup undo removes what it created.\n", ""}
+  end
+
+  defp undone(:complete),
+    do: {17, "", "Setup finished, so it cannot be undone this way. Nothing was changed.\n"}
+
+  defp undone({:left, left}) do
+    {16, "",
+     "Not everything could be undone. These are left:\n" <>
+       Enum.map_join(left, fn {name, why} -> "  #{Check.printable("#{name}: #{why}")}\n" end) <>
+       "Look at them, and then run omacus setup undo again.\n"}
+  end
+
+  defp undone({:error, text}) do
+    {16, "",
+     "Undoing stopped. #{Check.printable(text)}\nOnce that is solved, run omacus setup undo again.\n"}
+  end
+
+  # The plan as it is now, if the owner typed exactly the right words.
+  defp agreed(path, word, opts) do
     ask = Keyword.get(opts, :ask, &ask/1)
 
     with {:ok, old} <- load(path),
          {:ok, plan} <- Plan.again(old, opts),
          {:known, _, true} <- {:known, plan, plan.result == :suitable},
-         phrase = "approve #{Plan.short(plan)}",
+         phrase = "#{word} #{Plan.short(plan)}",
          {:answer, _, true} <-
-           {:answer, plan, ask.(show(plan) <> prompt(phrase)) == phrase <> "\n"},
+           {:answer, plan, ask.(show(plan) <> prompt(word, phrase)) == phrase <> "\n"},
          # Something may have changed while the owner was reading.
          {:ok, _} <- Plan.again(old, opts) do
-      {0,
-       "\nYou approved plan #{Plan.short(plan)}, and it still holds.\n" <>
-         "Nothing was changed. This version of Omacus cannot apply a plan, and does not " <>
-         "keep your approval.\n", ""}
+      {:ok, plan}
     else
       {:known, plan, _} ->
         {11, show(plan),
@@ -117,8 +186,13 @@ defmodule Omacus.Setup.Command do
          else: (_ -> :error)
   end
 
-  defp prompt(phrase),
+  defp prompt("approve", phrase),
     do: "\nTo approve exactly this plan, type: #{phrase}\nAnything else is a no: "
+
+  defp prompt("apply", phrase) do
+    "\nIf a step fails, setup undoes the steps before it.\n" <>
+      "To make exactly these changes now, type: #{phrase}\nAnything else is a no: "
+  end
 
   # Without a terminal at both ends nobody has read the plan. An answer cut off by
   # the end of input has no line break, so it does not count either.

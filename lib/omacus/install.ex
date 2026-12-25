@@ -19,6 +19,9 @@ defmodule Omacus.Install do
   @doc "Private to the service, for its key and receipts."
   def state, do: "/var/lib/omacus"
 
+  @doc "What setup created. Only root can write it, so the service cannot."
+  def record, do: "/var/lib/omacus-setup.json"
+
   @doc "The release, as the package installs it."
   def program, do: "/usr/lib/omacus"
 

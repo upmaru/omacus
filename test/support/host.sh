@@ -1,5 +1,12 @@
 # Shell helpers for scripts that run inside test/namespace.sh.
 
+# Some of these scripts set up Omacus. That must never reach a real computer, even if
+# somebody passes `inside` by hand.
+if [ ! -e /invented-computer ] || [ ! -d /host ] || [ "$(stat -f -c %T /)" != tmpfs ]; then
+  echo "This only runs inside test/namespace.sh." >&2
+  exit 1
+fi
+
 as() { setpriv --reuid "$1" --regid "$1" --clear-groups env -i PATH="$PATH" HOME=/ LANG=C.UTF-8 "${@:2}"; }
 
 # Every file, process and socket. /host and /dev belong to the real computer.

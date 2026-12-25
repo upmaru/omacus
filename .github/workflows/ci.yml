@@ -41,3 +41,5 @@ jobs:
         run: test/setup.sh
       - name: Check that plans change nothing and stale ones are refused
         run: test/plan.sh
+      - name: Check setup and its undoing at every point of failure
+        run: test/apply.sh

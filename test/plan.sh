@@ -46,7 +46,7 @@ answer() { # name, expected exit code, answer, [--first command...]
 }
 answer "approved" 0 "approve $id\n"
 has "approved" "You approved plan $id, and it still holds."
-has "approved" "Nothing was changed. This version of Omacus cannot apply a plan"
+has "approved" "Nothing was changed, and your approval is not kept."
 pass "approved with the exact words, and still nothing changes"
 
 for no in '\n' 'y\n' 'yes\n' 'approve\n' "approve $id \n" 'approve 0000000000000000\n' '^D' "approve $id^D^D"; do

@@ -10,7 +10,7 @@ defmodule Omacus.Setup.Plan do
   import Bitwise
   alias Omacus.{Config, Install, Local}
   alias Omacus.Owner.Protocol
-  alias Omacus.Setup.{Check, Host}
+  alias Omacus.Setup.{Check, Host, Record}
 
   @version 1
   @units "/etc/systemd/system"
@@ -26,6 +26,8 @@ defmodule Omacus.Setup.Plan do
   # Members of these can take over the computer or reach Incus directly.
   @powerful ~w(root wheel incus incus-admin docker lxd disk)
 
+  @record Install.record()
+  @undo "If a setup was interrupted, omacus setup undo removes what it created."
   # Incus listens here for its administrators, and for other users if that is set up.
   @incus "/var/lib/incus/unix.socket"
   @incus_users "/var/lib/incus/unix.socket.user"
@@ -71,6 +73,13 @@ defmodule Omacus.Setup.Plan do
           {:stale, changes}
       end
     end
+  end
+
+  @doc "What is not as the plan says, apart from the resources in `made`, as `{kind, name}`."
+  def changes_besides(plan, made, opts) do
+    old = plan |> JSON.encode!() |> JSON.decode!()
+    {:ok, input} = input(old)
+    changes(old, look(input, opts), made)
   end
 
   defp edited, do: {:stale, ["the plan was edited, or made by another version of Omacus"]}
@@ -160,6 +169,7 @@ defmodule Omacus.Setup.Plan do
   # what the service must not reach.
   defp paths do
     own = [
+      Install.record(),
       Install.program(),
       Install.config(),
       Install.runtime(),
@@ -170,7 +180,7 @@ defmodule Omacus.Setup.Plan do
 
     Enum.uniq(
       Enum.flat_map(own, &Host.parents/1) ++
-        own ++ other_units() ++ every_service() ++ [@incus, @incus_users]
+        own ++ other_units() ++ every_service() ++ [@incus, @incus_users, Record.draft()]
     )
   end
 
@@ -229,9 +239,17 @@ defmodule Omacus.Setup.Plan do
 
   # Why there can be no plan, apart from what the check found.
   defp problems(look) do
-    owner(look) ++
+    interrupted(look) ++
+      owner(look) ++
       Enum.filter([look.access], &match?({_, _}, &1)) ++
       incus(look) ++ names_taken(look) ++ Enum.flat_map(resources(look), &problem(&1, look))
+  end
+
+  # Setup never leaves this behind, unless it was interrupted before it had a record.
+  defp interrupted(look) do
+    if look.states[Record.draft()] in [nil, {:error, :enoent}],
+      do: [],
+      else: [{:blocks, "#{Record.draft()} exists. #{@undo}"}]
   end
 
   # The service must not reach Incus, neither as any account nor with the router's group.
@@ -329,6 +347,9 @@ defmodule Omacus.Setup.Plan do
       {"watch", {:ok, _}} ->
         []
 
+      {_, {:ok, _}} when path == @record ->
+        [{:blocks, "#{path} exists, so Omacus was set up already. #{@undo}"}]
+
       {_, {:ok, _}} ->
         [{:blocks, "#{path} exists already, and Omacus cannot tell who made it"}]
     end
@@ -384,6 +405,12 @@ defmodule Omacus.Setup.Plan do
         version: Install.version(),
         why: "The service and this command. The package manager installs and owns it."
       },
+      Map.merge(root, %{
+        kind: "file",
+        name: Install.record(),
+        mode: "0644",
+        why: "Records what setup created, so that it can be undone."
+      }),
       %{kind: "group", name: account, why: "A system group with no other members."},
       %{
         kind: "account",
@@ -391,7 +418,9 @@ defmodule Omacus.Setup.Plan do
         group: account,
         home: "/",
         shell: "/usr/bin/nologin",
-        why: "A system account that nobody can log in to. Linux picks a free ID below 1000."
+        why:
+          "A system account that nobody can log in to. Linux picks a free ID below 1000. Its " <>
+            "comment names the setup that created it."
       },
       Map.merge(root, %{
         kind: "directory",
@@ -417,7 +446,7 @@ defmodule Omacus.Setup.Plan do
         name: unit(),
         mode: "0644",
         content: unit_file(look.access),
-        why: "The systemd unit. Setup would start it."
+        why: "The systemd unit. Setup makes systemd read all units again and starts this one."
       }),
       Map.merge(root, %{
         kind: "link",
@@ -602,16 +631,21 @@ defmodule Omacus.Setup.Plan do
   end
 
   defp limits(look) do
-    [
-      "Omacus has no package yet and cannot apply a plan. This one is for review only.",
-      "Incus projects without instances do not show. Finding them means asking Incus, which can " <>
-        "start it, so that needs separate approval.",
-      "Whether the router serves #{look.input.target} is not known. Whoever runs ExOS can tell.",
-      "Accounts, groups and access lists that are not in /etc/passwd, /etc/group or the file " <>
-        "modes do not show.",
-      "The plan records that a service.d directory exists, but not what is in it. Units under " <>
-        "other names that refer to #{Install.unit()} do not show either."
-    ] ++
+    if(installed(look) == [],
+      do: [
+        "The omacus package is not installed, and setup cannot install it. This plan is for review only."
+      ],
+      else: []
+    ) ++
+      [
+        "Incus projects without instances do not show. Finding them means asking Incus, which can " <>
+          "start it, so that needs separate approval.",
+        "Whether the router serves #{look.input.target} is not known. Whoever runs ExOS can tell.",
+        "Accounts, groups and access lists that are not in /etc/passwd, /etc/group or the file " <>
+          "modes do not show.",
+        "The plan records that a service.d directory exists, but not what is in it. Units under " <>
+          "other names that refer to #{Install.unit()} do not show either."
+      ] ++
       case look.access do
         {:group, name, _} ->
           ["Apart from Incus, what else the group #{name} can open is not known."]
@@ -621,11 +655,12 @@ defmodule Omacus.Setup.Plan do
       end
   end
 
-  defp changes(old, look) do
+  defp changes(old, look, made \\ []) do
     before = Map.new(old["resources"], &{{&1["kind"], &1["name"]}, &1["now"]})
 
     resources =
       for resource <- resources(look),
+          {resource.kind, resource.name} not in made,
           was = Map.get(before, {resource.kind, resource.name}, resource.now),
           was != resource.now,
           do:

@@ -9,7 +9,8 @@ set -euo pipefail
 if [ "$1" != inside ]; then
   repo=$(cd "$(dirname "$0")/.." && pwd)
   disk=$(mktemp -d "$repo/_build/disk.XXXXXX")
-  trap 'rm -rf "$disk"' EXIT
+  # Some of what is on it can belong to other accounts of the namespace.
+  trap 'unshare --user --map-auto --map-root-user rm -rf "$disk"' EXIT
   unshare --user --map-auto --map-root-user --mount --pid --net --fork --kill-child \
     "$repo/test/namespace.sh" inside "$1" "$repo" "$disk"
   exit
@@ -33,4 +34,6 @@ chmod 755 var/lib
 cp -r "$3/_build/prod/rel/omacusd" opt/omacusd
 chmod -R a+rX opt test
 echo 'root:x:0:0::/:/bin/sh' >etc/passwd
+# Scripts that change a computer look for this first. See test/support/host.sh.
+touch invented-computer
 exec chroot . /usr/bin/env bash -c "cd / && exec bash /test/$(basename "$2") inside"

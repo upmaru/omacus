@@ -35,16 +35,26 @@ defmodule Omacus.Local do
 
   @doc "A real directory that belongs to one of `uids` and that no other account can change."
   def directory?(path, uids) do
-    match?({:ok, %{type: :directory}}, File.lstat(path)) and protected?(path, uids)
+    case File.lstat(path) do
+      {:ok, stat} -> safe_directory?(stat, uids)
+      _ -> false
+    end
   end
+
+  @doc "The same for file details that were read before."
+  def safe_directory?(%{type: type, mode: mode, uid: uid}, uids),
+    do: type == :directory and uid in uids and (mode &&& 0o022) == 0
 
   @doc "A real socket that belongs to `uid`. Anyone may be allowed to connect to it."
   def socket?(path, uid) do
     case File.lstat(path) do
-      {:ok, %{mode: mode, uid: ^uid}} -> (mode &&& 0o170000) == 0o140000
+      {:ok, %{uid: ^uid} = stat} -> socket_file?(stat)
       _ -> false
     end
   end
+
+  @doc "Whether file details are those of a socket."
+  def socket_file?(%{mode: mode}), do: (mode &&& 0o170000) == 0o140000
 
   @doc "Every directory above `path` belongs to root or `uid` and is closed to others."
   def parents?(path, uid) do
@@ -71,13 +81,6 @@ defmodule Omacus.Local do
       {:error, reason} ->
         :socket.close(socket)
         {:error, reason}
-    end
-  end
-
-  defp protected?(path, uids) do
-    case File.lstat(path) do
-      {:ok, %{mode: mode, uid: uid}} -> uid in uids and (mode &&& 0o022) == 0
-      _ -> false
     end
   end
 end

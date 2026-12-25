@@ -33,7 +33,9 @@ jobs:
       - run: mix format --check-formatted
       - run: MIX_ENV=test mix do compile --warnings-as-errors + test --warnings-as-errors
       - run: MIX_ENV=prod mix release
-      - name: Allow the unprivileged namespace the next step runs in
+      - name: Allow the unprivileged namespaces the next steps run in
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Check separate service, owner and other accounts
         run: test/accounts.sh
+      - name: Check that the setup check changes nothing
+        run: test/setup.sh

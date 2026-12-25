@@ -1,10 +1,10 @@
 Tasks 1 to 3 use fixtures. Only task 4 is evidence for an installed service.
 
-Fixture results are described in [docs/status.md](../../../docs/status.md#checks). [CI run 51746172118](https://github.com/upmaru/omacus/actions/runs/51746172118) covers 1.2, and 2.2 on x86-64 and ARM64. Still open: 1.1 needs the merged revision.
+Fixture results are described in [docs/status.md](../../../docs/status.md#checks). [CI run 51746172118](https://github.com/upmaru/omacus/actions/runs/51746172118) covers 1.2, and 2.2 on x86-64 and ARM64. The samples were merged in [`596cb97f87c7df87d3618232706f31fe736eae5a8942e5e6e98f92528ed43e0f`](https://github.com/upmaru/omacus/tree/596cb97f87c7df87d3618232706f31fe736eae5a8942e5e6e98f92528ed43e0f/contracts/owner/v1), the revision for `upmaru/opsmaru-desktop` to pin.
 
 ## 1. Publish the contract
 
-- [ ] 1.1 Copy the approved [samples](samples/README.md) to `contracts/owner/v1/` with a short introduction that links the requirements. Record the revision for `upmaru/opsmaru-desktop` to pin in its task 3.2.
+- [x] 1.1 Copy the approved [samples](samples/README.md) to `contracts/owner/v1/` with a short introduction that links the requirements. Record the revision for `upmaru/opsmaru-desktop` to pin in its task 3.2.
 - [x] 1.2 Check in CI that every sample follows the message rules and every rejected line breaks one. Show that a changed sample fails the check.
 
 ## 2. Serve status

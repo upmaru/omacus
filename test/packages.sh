@@ -92,7 +92,11 @@ mount --bind $target/etc/omacus /etc/omacus
 kept() { find $target/etc $target/var/lib/omacus* -printf '%p %i %y %m %U:%G %s %T@\n' | sort; }
 data=$(kept)
 install -d -o $service -g $service -m 755 /run/omacus
-as $service /usr/lib/omacus/bin/omacusd start >/tmp/log 2>&1 &
+# Everybody can read the cookie in the package. So the service must not talk to other
+# Erlang nodes, even if its environment asks for it. It could, over this private loopback.
+ip link set lo up
+grep -qx 'export RELEASE_DISTRIBUTION=none' /usr/lib/omacus/releases/*/env.sh || fail "nothing turns distribution off"
+as $service env RELEASE_DISTRIBUTION=name RELEASE_NODE=omacusd@127.0.0.1 /usr/lib/omacus/bin/omacusd start >/tmp/log 2>&1 &
 for _ in $(seq 100); do [ -S /run/omacus/owner.sock ] && break; sleep 0.1; done
 running() { # name
   out=$(as 1000 $command status --json 2>&1) || fail "$1: $out $(cat /tmp/log)"
@@ -100,6 +104,10 @@ running() { # name
 }
 running "the packaged service"
 process=$(pgrep -u $service beam.smp)
+ports=$(tail -qn +2 /proc/net/{tcp,tcp6,udp,udp6})
+[ -z "$ports" ] || fail "something listens on the network: $ports"
+! pgrep epmd >/dev/null || fail "epmd runs"
+pass "the packaged service runs and listens on no network port, whatever its environment says"
 
 if [ ${#desktop[@]} = 1 ]; then
   refuses "the desktop without its libraries" "could not satisfy dependencies" -U "${desktop[0]}"

@@ -13,6 +13,8 @@
 
 It only adds the files above. Neither package has an install script. No account, configuration or trust is created, and no service starts. [Setup](setup-apply.md) does that after the owner has approved it.
 
+**The package contains an Erlang cookie**, `releases/COOKIE`, that every account can read and that is the same in each installation. It opens nothing, because the release always turns the connection to other Erlang nodes off, whatever the environment says. `test/packages.sh` checks that the packaged service listens on no network port.
+
 **The systemd unit is not a file in the package.** Setup writes it, because its text depends on the router's group. Setup also refuses a computer that already has an `omacus.service` in any directory of systemd, so a packaged unit would block it.
 
 - **Removing `omacus-desktop`** leaves the service running, with the command and all data.
@@ -31,6 +33,8 @@ packaging/build.py OUTPUT --release _build/prod/rel/omacusd --desktop ARCHIVE MA
 Use `--headless-only` in place of `--desktop` where there is no desktop build. If the last packages have a desktop, that is refused.
 
 The packages are built and checked in a new directory. Then they get their place in `OUTPUT/ARCHITECTURE/VERSION`, and the link `current` is moved to them in one step. If anything fails before that, `current` still names the last packages, and their files are unchanged. Older versions stay for a rollback and are never replaced. To package the same version again, raise `RELEASE_NUMBER` in `build.py`. A build that is killed can leave a directory `.new-…`, which can be deleted.
+
+If a build is stopped in its last moment, `OUTPUT/ARCHITECTURE/VERSION` can exist while `current` still names the last pair. The next build then refuses that version as existing already. Nothing uses the directory yet, so check that `current` names another one, delete it and build again.
 
 makepkg records the path of the build directory and the names of all installed packages in each package. So build what will be published on a computer that has no private names in either.
 

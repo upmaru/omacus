@@ -20,6 +20,7 @@ Item {
   // The command gives up by itself after 10 seconds.
   readonly property int patience: 15
   readonly property int tick: 5000
+  // In bytes.
   readonly property int limit: 4096
   readonly property bool locked: !!shell && shell.sessionLocked === true
   property double askedAt: 0
@@ -43,8 +44,11 @@ Item {
   function answer(situation) {
     if (command.answered) return
     command.answered = true
-    answeredAt = Date.now()
-    root.situation = situation
+    // If the computer slept during the call, nobody knows how old the answer is.
+    var late = age(askedAt) > 2 * patience * 1000
+    if (late) askedAt = 0
+    answeredAt = late ? 0 : Date.now()
+    root.situation = late ? "checking" : situation
   }
 
   // The pointer is on the widget, so what it says should be recent.
@@ -92,7 +96,7 @@ Item {
       onRead: function(data) {
         if (command.answered) return
         command.output += data
-        if (command.output.length <= root.limit) return
+        if (Status.bytes(command.output) <= root.limit) return
         root.answer("unreadable")
         command.signal(9)
       }

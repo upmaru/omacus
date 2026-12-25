@@ -35,6 +35,16 @@ var LOOKS = {
   unreadable: { word: "incompatible", icon: "󰅚", trouble: true }
 }
 
+// The length of a text in UTF-8. Each half of a surrogate pair counts as two.
+function bytes(text) {
+  var count = 0
+  for (var i = 0; i < text.length; i++) {
+    var code = text.charCodeAt(i)
+    count += code < 0x80 ? 1 : code < 0x800 || (code >= 0xd800 && code < 0xe000) ? 2 : 3
+  }
+  return count
+}
+
 // `ended` is false if a signal ended the command.
 function situation(ended, code, output) {
   // From setpriv or env, if there is no such program or it cannot run.

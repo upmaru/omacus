@@ -60,7 +60,7 @@ A third package, `omacus-shell`, has a plugin for the Omarchy bar and an example
 - **Each call stands alone.** The widget says what a newly opened app would say. An open app that loses the service keeps the last status and says "Not answering", where the widget says "Offline", because the command keeps nothing.
 - **How often it asks.** Every 60 seconds, because each call starts a whole Erlang system. It also asks when the pointer reaches the widget and the last call is more than 10 seconds old, so that what the owner looks at is recent. It does not ask while the session is locked.
 - **One call at a time.** The plugin has one background part for all monitors, which owns the call. The command gives up after 10 seconds. The widget ends it after 15, or once it prints more than 4 KiB. The call also ends when the widget is turned off or the shell stops.
-- **No old state.** An answer older than 85 seconds, for example after sleep, gives way to "Connecting".
+- **No old state.** An answer older than 85 seconds, for example after sleep, gives way to "Connecting". If the computer slept during a call, its answer is not used, and the widget asks again.
 - **Opening the desktop.** A click runs `/usr/bin/omacus-desktop`, or focuses its window if there is one. Without the program the tooltip says that it is not installed, and nothing opens.
 
 The package depends on Omarchy and not on `omacus` or `omacus-desktop`. As with the desktop, a dependency would let the removal of the widget remove the service too.

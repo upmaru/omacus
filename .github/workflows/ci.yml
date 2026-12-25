@@ -122,7 +122,8 @@ jobs:
       - name: Allow the unprivileged namespaces the next step runs in
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The container may create namespaces, which Docker otherwise forbids. The test makes
-      # its own inside it, as an ordinary user.
+      # its own inside it, as an ordinary user. The image has lost the capabilities of the two
+      # programs for that.
       - name: Check the widget in the bar
         run: |
           docker run --rm --privileged --volume "$PWD:/omacus:ro" \
@@ -131,4 +132,5 @@ jobs:
                 python-gobject at-spi2-core qt6-5compat ttf-jetbrains-mono-nerd openssl-3 &&
               cp -r /omacus/_build/omarchy /usr/share/omarchy &&
               useradd --create-home tester &&
+              setcap cap_setuid=ep /usr/bin/newuidmap && setcap cap_setgid=ep /usr/bin/newgidmap &&
               exec setpriv --reuid tester --regid tester --init-groups --reset-env /omacus/test/shell.sh'

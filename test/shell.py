@@ -265,6 +265,8 @@ def states():
         (None, prints(READY[:-1]), "Incompatible", "unreadable reply", True),
         (None, prints(""), "Incompatible", "unreadable reply", True),
         (None, prints(markup), "Incompatible", "unreadable reply", True),
+        # A good answer with fewer than 4096 characters, but more bytes.
+        (None, prints(READY.replace("exos-example-1", "\u20ac" * 1500)), "Incompatible", "unreadable reply", True),
         # Too much, with and without lines, and with a good answer in front. They never stop.
         (None, "exec yes", "Incompatible", "unreadable reply", True),
         (None, "exec tr '\\0' a </dev/zero", "Incompatible", "unreadable reply", True),
@@ -475,16 +477,10 @@ def timing():
     """The real times, so this part waits a lot."""
     session()
     answers("exec sleep 1000")
-    running = shell()
+    shell()
     turn_on()
     until("a call", calls)
     asked = calls()[0]
-    until("the first word", lambda: says("Connecting"))
-    time.sleep(2)
-    # Only the word. The edges of the icon are not always drawn the same.
-    x, _, width, _ = widget()
-    word = x - 20, x + width - 24
-    connecting = pixels(*word)
     until("the end of its patience", lambda: says("Offline", "didn't answer in time"))
     if not 14 < time.time() - asked < 18:
         fail(f"it waited {time.time() - asked} seconds")
@@ -497,17 +493,56 @@ def timing():
         fail(f"the next call came after {calls()[1] - asked} seconds")
     until("its answer", lambda: says("Ready"))
     ok("the next call comes a minute after the last one")
+    one_at_a_time()
+
+
+def sleeping():
+    """As if the computer had slept."""
+    session()
+    answers("sleep 6\n" + prints(READY.replace("ready", "failed")))
+    running = shell()
+    turn_on()
+    until("the first word", lambda: says("Connecting"))
+    time.sleep(2)
+    # Pictures, because assistive technology can lose sight of a program that did not answer
+    # for so long. Only the word, as the edges of the icon are not always drawn the same.
+    x, _, width, _ = widget()
+    word = x - 20, x + width - 24
+    connecting = pixels(*word)
+    until("an answer", lambda: says("Failed"))
+    time.sleep(1)
+    failed = pixels(*word)
+    answers(prints(READY))
+    reload()
+    until("another answer", lambda: says("Ready"))
     time.sleep(1)
     ready = pixels(*word)
-    if ready == connecting:
+    if len({connecting, failed, ready}) != 3:
         fail("the bar looks the same with another word")
 
-    # As if the computer had slept. Pictures, because assistive technology can lose sight of
-    # a program that did not answer for so long.
-    answers("sleep 10\n" + prints(READY))
-    os.kill(running.pid, signal.SIGSTOP)
-    time.sleep(90)
-    os.kill(running.pid, signal.SIGCONT)
+    def sleep():
+        os.kill(running.pid, signal.SIGSTOP)
+        answers("sleep 10\n" + prints(READY))
+        time.sleep(90)
+        os.kill(running.pid, signal.SIGCONT)
+
+    # First during a call, while assistive technology still sees the widget.
+    answers("sleep 4\n" + prints(READY.replace("ready", "failed")))
+    reload()
+    until("a call", calling)
+    time.sleep(1)
+    sleep()
+
+    def answered():
+        now = pixels(*word)
+        if now == failed:
+            fail("it shows the answer from before the sleep")
+        return now == ready
+
+    until("a new answer", answered, 30)
+    ok("an answer that arrived while the computer slept is not shown, and it asks again")
+
+    sleep()
     until("the end of the old answer", lambda: pixels(*word) == connecting, 9)
     until("a new answer", lambda: pixels(*word) == ready, 20)
     ok("after 90 seconds of sleep the old state is not shown, until there is a new answer")
@@ -610,7 +645,7 @@ def ending():
     one_at_a_time()
 
 
-PARTS = {"states": states, "pointer": pointing, "time": timing, "ends": ending}
+PARTS = {"states": states, "pointer": pointing, "time": timing, "sleep": sleeping, "ends": ending}
 if __name__ == "__main__":
     if os.getpid() != 1 or HOME != Path("/home/owner"):
         sys.exit("This only runs inside test/shell.sh.")

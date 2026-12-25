@@ -27,7 +27,7 @@ if [ "${1:-}" != inside ]; then
   results=$(mktemp -d)
   trap 'rm -r "${results:?}"' EXIT
   # The parts share nothing, so they run at the same time.
-  parts=(states pointer time ends)
+  parts=(states pointer time sleep ends)
   running=()
   for part in "${parts[@]}"; do
     timeout 400 unshare --user --map-auto --map-root-user --mount --pid --net --ipc --fork --kill-child \
@@ -44,7 +44,7 @@ if [ "${1:-}" != inside ]; then
   if [ -n "${1:-}" ]; then
     for pictures in "$results"/*.tar; do [ ! -s "$pictures" ] || tar -xf "$pictures" -C "$1"; done
   fi
-  [ "$result" != 0 ] || echo "$(cat "$results"/{states,pointer,time,ends} | grep -c '^ok ') checks passed on $(uname -m)"
+  [ "$result" != 0 ] || echo "$(cat "$results"/{states,pointer,time,sleep,ends} | grep -c '^ok ') checks passed on $(uname -m)"
   exit "$result"
 fi
 

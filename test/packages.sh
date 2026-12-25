@@ -146,6 +146,9 @@ fi
 
 works -D --asdeps omacus
 refuses "the widget without Omarchy" "could not satisfy dependencies" -U "$shell"
+works -U $packages/example/example-old-omarchy-*
+refuses "the widget with an old Omarchy" "could not satisfy dependencies" -U "$shell"
+works -Rns example-old-omarchy
 works -U $packages/example/example-omarchy-*
 before=$(files)
 works -U "$shell"

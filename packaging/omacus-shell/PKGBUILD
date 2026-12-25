@@ -8,8 +8,8 @@ pkgrel=${OMACUS_RELEASE_NUMBER:?}
 pkgdesc='Optional widget for the Omarchy bar that shows the state of Omacus'
 arch=(any)
 url='https://github.com/upmaru/omacus'
-# setpriv and test are from the last two.
-depends=(omarchy util-linux coreutils)
+# Its bar loads such plugins since 4.6. setpriv and test are from the last two.
+depends=('omarchy>=4.6' util-linux coreutils)
 # No dependencies, because removing the widget with its dependencies could then remove the
 # service too. The widget says so if one of them is missing.
 optdepends=('omacus: the service that it shows'

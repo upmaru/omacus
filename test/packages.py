@@ -422,5 +422,8 @@ print("The service depends on", *system)
 example_package("example-system", system)
 if graphics:
     example_package("example-graphics", graphics)
-example_package("example-omarchy", [name for name in depends(shells[0]) if name not in system])
+needs = [name for name in depends(shells[0]) if name not in system]
+assert "omarchy>=4.6" in needs, needs
+example_package("example-omarchy", [name.replace(">=", "=") for name in needs])
+example_package("example-old-omarchy", ["omarchy=4.5" if name.startswith("omarchy") else name for name in needs])
 print(f"{passed} checks passed on {ARCH}")

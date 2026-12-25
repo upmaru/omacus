@@ -19,5 +19,8 @@ disposable() {
 }
 if ! disposable; then
   echo "This changes the computer it runs on, so it only runs on a disposable CI runner." >&2
+  echo "This one has $(grep -x 'ID=.*' /etc/os-release || echo 'no ID'), is made by" \
+    "\"$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)\", and its account runner has the ID" \
+    "\"$(id -u runner 2>/dev/null)\"." >&2
   exit 1
 fi

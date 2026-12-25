@@ -27,14 +27,16 @@ Task 1.4 is described in [docs/installation-key.md](../../../docs/installation-k
 
 ## 2. Separate owner and agent access
 
-- [ ] 2.1 Implement the owner CLI for target inspection, pairing, revocation and health. Verify peer checks and denial of owner operations to agent credentials.
-- [ ] 2.2 Add single-use pairing and scoped client records. Test expiration, replay, revocation and two-client isolation with a fixture adapter.
+Tasks 2.1 and 2.2 follow [design decision 7](design.md#7-pair-an-agent-as-root). Two parts of it wait for the user's decision: that pairing needs `sudo`, and that a credential works until it is removed. Neither task starts before that. The owner contract stays at version 1.
+
+- [ ] 2.1 Implement the owner CLI for target inspection, pairing, revocation and health. Add, list and remove clients as root on a socket of their own, and store them as the design says. Verify peer checks, denial of owner operations to agent credentials, a damaged file and a kill at every point of a change. Document pairing, with what it cannot prevent: an agent that can become root, and two agents under one account.
+- [ ] 2.2 Add single-use pairing with `omacus pair` and scoped client records. Test every refusal in the specification, two exchanges at once, unsafe credential files, revocation during a call and two-client isolation with a fixture adapter. Search output, logs, arguments and environments for codes and credentials.
 - [ ] 2.3 Qualify the pinned `upmaru/opsmaru-desktop` status client against owner socket fixtures. Test wrong peer, version mismatch, stale replies and disconnection. Close the view mid-request and verify service and CLI continuity without a central session.
 
 ## 3. Connect the native gateway
 
 - [ ] 3.1 Pin a compatible opsmaru-gateway revision and implement the private socket adapter. Test unsafe parents, wrong peer, missing socket and lack of Incus administration access.
-- [ ] 3.2 Expose search and execute on one authenticated MCP connection. Test an authorized read, target substitution and rejection of a cached selection after revocation.
+- [ ] 3.2 Expose search and execute on one authenticated MCP connection, which an agent starts with `omacus mcp`. Test an authorized read, target substitution and rejection of a cached selection after revocation.
 - [ ] 3.3 Persist dispatch bindings and recover known receipts. Test restart and lost replies before and after receipt capture, checking one submission and redacted diagnostics.
 
 ## 4. Qualify on Omarchy

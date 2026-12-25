@@ -18,10 +18,7 @@ Task 1.4 is described in [docs/installation-key.md](../../../docs/installation-k
 - An ExOS that has loaded the public part. The tests only apply its rules.
 - Whether a later installation may use a key that a removed one left. That is part of the undecided rule for kept data above.
 
-Task 1.6: each CI run builds the service and the command on x86-64 and on ARM64 from the same commit, and runs the automated tests on both. `test/architecture.sh` checks that everything in a release is for the architecture it names, and that a build for the other one is [refused](../../../docs/setup-check.md#the-wrong-build) before anything changes. The other build in that test is a changed copy of the right one. Still open are:
-
-- The new check in CI on both architectures.
-- Choosing the matching build and releasing both together. That needs the packages from task 1.5.
+Task 1.6: each CI run builds the service and the command on x86-64 and on ARM64 from the same commit, and runs the automated tests on both. `test/architecture.sh` checks that everything in a release is for the architecture it names, and that a build for the other one is [refused](../../../docs/setup-check.md#the-wrong-build) before anything changes. The other build in that test is a changed copy of the right one. [CI run 51774404575](https://github.com/upmaru/omacus/actions/runs/51774404575) passes on both. Choosing the matching build and releasing both together is still open, because it needs the packages from task 1.5.
 
 - [x] 1.1 Document the isolated x86-64 and ARM64 Omarchy baselines and build a read-only preflight. Compare before and after snapshots for supported and missing prerequisites.
 - [x] 1.2 Render an owner-reviewed setup plan with resource ownership and revalidation. Test cancellation and stale target rejection with zero mutations.

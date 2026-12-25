@@ -133,6 +133,52 @@ defmodule Omacus.PlanTest do
     assert {11, %{"problems" => [_]}, ""} = plan(computer(%{}, %{"/etc" => {:error, :eacces}}))
   end
 
+  # All of systemd.unit(5), written out here so that a missing one shows.
+  @search ~w(/etc/systemd/system.control /run/systemd/system.control /run/systemd/transient
+    /run/systemd/generator.early /etc/systemd/system /etc/systemd/system.attached
+    /run/systemd/system /run/systemd/system.attached /run/systemd/generator
+    /usr/local/lib/systemd/system /usr/lib/systemd/system /run/systemd/generator.late)
+
+  test "makes no plan when systemd would read something else for the unit" do
+    {0, plan, ""} = plan(computer())
+
+    for dir <- @search, name <- ["", ".d", ".wants", ".requires", ".upholds"] do
+      path = "#{dir}/omacus.service#{name}"
+      observe = computer(%{}, %{path => {:ok, directory()}})
+      assert {10, %{"problems" => problems}, ""} = plan(observe)
+      assert "#{path} exists already, and Omacus cannot tell who made it" in problems
+      assert {12, "", text} = review(plan, observe)
+      assert text =~ "#{path} was \"absent\""
+    end
+  end
+
+  test "shows settings for every service without refusing them" do
+    {0, plan, ""} = plan(computer())
+    answer = fn text -> send(self(), {:read, text}) && "no" end
+    {13, _, _} = review(plan, computer(), answer)
+    assert_received {:read, text}
+    refute text =~ "Changes every service"
+
+    for dir <- @search do
+      path = dir <> "/service.d"
+      observe = computer(%{}, %{path => {:ok, directory()}})
+      assert {12, "", text} = review(plan, observe)
+      assert text =~ "directory #{path} was \"absent\""
+
+      assert {0, with_settings, ""} = plan(observe)
+      assert resource(with_settings, "directory", path)["action"] == "watch"
+      {13, _, _} = review(with_settings, observe, answer)
+      assert_received {:read, text}
+      assert text =~ "Changes every service"
+      assert text =~ "  directory #{path} (directory, account 0, group 0, mode 0755)\n"
+
+      changed = computer(%{}, %{path => {:ok, directory(%{uid: 5})}})
+      assert {12, "", text} = review(with_settings, changed)
+      assert text =~ "account 5"
+      assert {11, _, ""} = plan(computer(%{}, %{path => {:error, :eacces}}))
+    end
+  end
+
   test "keeps an installed package of the same version only" do
     there = %{"/usr/lib/omacus" => {:ok, directory()}}
     version = String.replace(Install.version(), "-", "_")
@@ -190,7 +236,12 @@ defmodule Omacus.PlanTest do
     assert out =~ "Nothing was changed. This version of Omacus cannot apply a plan"
     assert_received {:read, text}
     assert text =~ "type: approve #{id}\n"
-    for resource <- plan["resources"], do: assert(text =~ resource["name"])
+
+    for %{"name" => name, "action" => action} <- plan["resources"], action != "watch" do
+      parts = if action == "absent", do: [Path.dirname(name), Path.basename(name)], else: [name]
+      for part <- parts, do: assert(text =~ part)
+    end
+
     for limit <- plan["limits"], do: assert(text =~ limit)
 
     for answer <- [

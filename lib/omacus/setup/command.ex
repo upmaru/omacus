@@ -155,6 +155,7 @@ defmodule Omacus.Setup.Command do
   defp show(plan) do
     {known, unknown} = Enum.split_with(plan.findings, &(&1.result == :ok))
     by = Enum.group_by(plan.resources, & &1.action)
+    every_service = Enum.reject(by["watch"], &(&1.now == "absent"))
 
     """
     Setup plan #{Plan.short(plan)}. Nothing has been changed.
@@ -174,13 +175,31 @@ defmodule Omacus.Setup.Command do
       "\nExists already and stays as it is:\n" <>
       Enum.map_join(by["keep"], &"  #{&1.kind} #{&1.name} (#{&1.now})\n") <>
       "\nMust stay absent, because systemd would use it to change the unit:\n" <>
-      Enum.map_join(by["absent"], &"  #{&1.name}\n") <>
+      absent(by["absent"]) <>
+      if(every_service == [],
+        do: "",
+        else:
+          "\nChanges every service, so also this one. Look at what is in it:\n" <>
+            Enum.map_join(every_service, &"  #{&1.kind} #{&1.name} (#{&1.now})\n")
+      ) <>
       "\nTrust:\n" <>
       list(plan.trust) <>
       "\nWhat this plan cannot tell:\n" <>
       list(plan.limits) <>
       "\nThe setup check found:\n" <>
       Enum.map_join(known, &"  #{String.replace(to_string(&1.check), "_", " ")}: #{&1.found}\n")
+  end
+
+  # The same few names in many directories, so each is written once.
+  defp absent(resources) do
+    resources
+    |> Enum.chunk_by(&Path.dirname(&1.name))
+    |> Enum.group_by(fn chunk -> Enum.map(chunk, &Path.basename(&1.name)) end, fn [first | _] ->
+      Path.dirname(first.name)
+    end)
+    |> Enum.map_join(fn {names, dirs} ->
+      "  #{Enum.join(names, ", ")}\n" <> Enum.map_join(dirs, &"    in #{&1}\n")
+    end)
   end
 
   defp resource(resource) do

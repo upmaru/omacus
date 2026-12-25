@@ -77,8 +77,14 @@ stale() { # what changed, expected text, change, undo
   pass "stale: $1"
 }
 stale "a directory appeared" 'directory /etc/omacus was "absent"' "mkdir /etc/omacus" "rmdir /etc/omacus"
-stale "a file appeared for the unit" "path /run/systemd/system/omacus.service.d" \
-  "mkdir /run/systemd/system/omacus.service.d" "rmdir /run/systemd/system/omacus.service.d"
+stale "a unit that replaces this one" "path /run/systemd/transient/omacus.service was" \
+  "mkdir /run/systemd/transient; touch /run/systemd/transient/omacus.service" "rm -r /run/systemd/transient"
+stale "a setting added to the unit" "path /etc/systemd/system.attached/omacus.service.d was" \
+  "mkdir -p /etc/systemd/system.attached/omacus.service.d" "rm -r /etc/systemd/system.attached"
+stale "a unit added to its start" "path /run/systemd/generator/omacus.service.wants was" \
+  "mkdir -p /run/systemd/generator/omacus.service.wants" "rm -r /run/systemd/generator"
+stale "settings for every service" "directory /run/systemd/system/service.d was" \
+  "mkdir /run/systemd/system/service.d" "rmdir /run/systemd/system/service.d"
 stale "an account appeared" 'account omacus was "absent"' \
   "cp /etc/passwd /tmp/passwd; echo 'omacus:x:960:960::/:/bin/sh' >>/etc/passwd" "cp /tmp/passwd /etc/passwd"
 stale "a group appeared" 'group omacus was "absent"' \
@@ -99,6 +105,17 @@ stale "the storage pool is gone" "the check of incus_storage" \
   "rmdir /var/lib/incus/storage-pools/example" "mkdir /var/lib/incus/storage-pools/example"
 stale "another target in the file" "the plan was edited" \
   "cp /tmp/plan.json /tmp/kept.json; sed -i s/exos-example-1/exos-example-2/g /tmp/plan.json" "cp /tmp/kept.json /tmp/plan.json"
+
+mkdir /run/systemd/system/service.d
+unchanged "with settings for every service" 0 "${make[@]}"
+has "with settings for every service" "directory /run/systemd/system/service.d (directory, account 0"
+rmdir /run/systemd/system/service.d
+mkdir -p /run/systemd/transient
+touch /run/systemd/transient/omacus.service
+unchanged "with another unit" 10 "${make[@]}"
+has "with another unit" "/run/systemd/transient/omacus.service exists already"
+rm -r /run/systemd/transient
+pass "settings for every service show in a plan, and another unit prevents one"
 
 answer "everything put back" 0 "approve $id\n"
 pass "holds again once everything is put back"

@@ -24,13 +24,14 @@ If something is `unknown`, there is a plan, but it says so at the top and **cann
 
 ## What it lists
 
-Every resource has one of three actions:
+Every resource has one of four actions:
 
 | `action` | Meaning |
 | --- | --- |
 | `create` | Not there now. Omacus would make it and own it, so undoing setup may remove it |
 | `keep` | There already. Omacus relies on it, but does not change, own or remove it |
 | `absent` | Must not appear, because systemd would use it to change the unit |
+| `watch` | May exist, but changes every service, so also this one. The owner should look at what is in it |
 
 | Omacus would create | Owner | Mode |
 | --- | --- | --- |
@@ -43,6 +44,14 @@ Every resource has one of three actions:
 | `/run/omacus`, while the service runs | omacus | 0755 |
 
 The plan has the full text of both files. It uses the same names as the service, and the service's own rules check the configuration.
+
+`absent` covers every directory in the system search path of `systemd.unit(5)`, including those for transient, attached and generated units. In each one it lists:
+
+- `omacus.service`, which could replace the unit
+- `omacus.service.d`, whose settings count from any directory
+- `omacus.service.wants`, `.requires` and `.upholds`, since every unit linked there starts with this one, without a change to its file
+
+`watch` is the `service.d` directory in each of them. A distribution may ship one, so it does not prevent a plan. The plan shows those that exist and no longer holds if one appears, vanishes or changes. It does not record what is in them, and `limits` says so.
 
 `trust` says who gets which rights. If the router socket is closed to other accounts, the unit adds the socket's group to the service, and the group itself stays unchanged. There is no plan if that group could reach Incus or take over the computer. ExOS is not changed: an installation key and grants are separate steps.
 

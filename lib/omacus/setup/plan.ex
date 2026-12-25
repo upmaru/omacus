@@ -15,9 +15,14 @@ defmodule Omacus.Setup.Plan do
   @version 1
   @units "/etc/systemd/system"
   @wants @units <> "/multi-user.target.wants"
-  # systemd would also read these, so they could change what the unit does.
-  @other_units ["/etc/systemd/system", "/run/systemd/system"] ++
-                 ["/usr/local/lib/systemd/system", "/usr/lib/systemd/system"]
+  # The whole system search path of systemd.unit(5), first match first.
+  @search ~w(/etc/systemd/system.control /run/systemd/system.control /run/systemd/transient) ++
+            ~w(/run/systemd/generator.early /etc/systemd/system /etc/systemd/system.attached) ++
+            ~w(/run/systemd/system /run/systemd/system.attached /run/systemd/generator) ++
+            ~w(/usr/local/lib/systemd/system /usr/lib/systemd/system /run/systemd/generator.late)
+  # A unit in one directory replaces the same unit in a later one. The others count
+  # from every directory: settings, and links to units that start with this one.
+  @unit_names ["", ".d", ".wants", ".requires", ".upholds"]
   # Members of these can take over the computer or reach Incus directly.
   @powerful ~w(root wheel incus incus-admin docker lxd disk)
 
@@ -147,7 +152,7 @@ defmodule Omacus.Setup.Plan do
     end
   end
 
-  # Paths that setup would create, those above them, and those to stay absent.
+  # Paths that setup would create, those above them, and all that systemd reads.
   defp paths do
     own = [
       Install.program(),
@@ -158,19 +163,22 @@ defmodule Omacus.Setup.Plan do
       link()
     ]
 
-    Enum.uniq(Enum.flat_map(own, &Host.parents/1) ++ own ++ other_units())
+    Enum.uniq(Enum.flat_map(own, &Host.parents/1) ++ own ++ other_units() ++ every_service())
   end
 
   defp unit, do: Path.join(@units, Install.unit())
   defp link, do: Path.join(@wants, Install.unit())
 
   defp other_units do
-    for dir <- @other_units,
-        name <- [Install.unit(), Install.unit() <> ".d"],
-        path = Path.join(dir, name),
+    for dir <- @search,
+        name <- @unit_names,
+        path = Path.join(dir, Install.unit() <> name),
         path != unit(),
         do: path
   end
+
+  # Settings for all services. A distribution may ship some.
+  defp every_service, do: for(dir <- @search, do: Path.join(dir, "service.d"))
 
   defp entries({:ok, text}) do
     for line <- text |> String.split("\n") |> Enum.reverse(),
@@ -277,6 +285,9 @@ defmodule Omacus.Setup.Plan do
 
       {"keep", {:ok, stat}} ->
         if Local.safe_directory?(stat, [0]), do: [], else: [{:blocks, unsafe(path)}]
+
+      {"watch", {:ok, _}} ->
+        []
 
       {_, {:ok, _}} ->
         [{:blocks, "#{path} exists already, and Omacus cannot tell who made it"}]
@@ -401,6 +412,16 @@ defmodule Omacus.Setup.Plan do
         }
       end
 
+    watched =
+      for path <- every_service() do
+        %{
+          kind: "directory",
+          name: path,
+          action: "watch",
+          why: "Its settings apply to every service, so also to this one."
+        }
+      end
+
     above =
       names
       |> Enum.filter(&String.starts_with?(&1, "/"))
@@ -425,7 +446,9 @@ defmodule Omacus.Setup.Plan do
         end
 
     kept = for resource <- kept, do: Map.put(resource, :action, "keep")
-    for resource <- created ++ absent ++ kept, do: Map.put(resource, :now, now(resource, look))
+
+    for resource <- created ++ absent ++ watched ++ kept,
+        do: Map.put(resource, :now, now(resource, look))
   end
 
   # The same words for the same state, since these are compared.
@@ -542,7 +565,9 @@ defmodule Omacus.Setup.Plan do
         "start it, so that needs separate approval.",
       "Whether the router serves #{look.input.target} is not known. Whoever runs ExOS can tell.",
       "Accounts, groups and access lists that are not in /etc/passwd, /etc/group or the file " <>
-        "modes do not show."
+        "modes do not show.",
+      "The plan records that a service.d directory exists, but not what is in it. Units under " <>
+        "other names that refer to #{Install.unit()} do not show either."
     ]
   end
 

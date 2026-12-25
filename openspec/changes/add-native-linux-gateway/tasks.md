@@ -4,6 +4,12 @@ Task 1.1 is described in [docs/setup-check.md](../../../docs/setup-check.md). [C
 
 Task 1.2 is described in [docs/setup-plan.md](../../../docs/setup-plan.md) and passes on x86-64 with invented hosts. It stays open until the same checks pass on ARM64 in CI.
 
+Task 1.2 leaves these points to task 1.3:
+
+- Removing Omacus keeps `/var/lib/omacus`, but a plan refuses a state directory that exists already. Setting up again after such a removal needs its own rule.
+- An approval shows which plan was agreed to. It is no proof that a person typed it.
+- This change chose the package path, the unit path, the hardening options and the state directory. The unit still has to prove them under systemd.
+
 - [x] 1.1 Document the isolated x86-64 and ARM64 Omarchy baselines and build a read-only preflight. Compare before and after snapshots for supported and missing prerequisites.
 - [ ] 1.2 Render an owner-reviewed setup plan with resource ownership and revalidation. Test cancellation and stale target rejection with zero mutations.
 - [ ] 1.3 Provision the approved service identity, protected directories and systemd unit. Inject failure at each step and verify owned changes unwind without disturbing unrelated infrastructure. Before the final approval, ask the owner separately whether setup may query Incus for projects without instances, because connecting can start its daemon, and show the answer with the plan.

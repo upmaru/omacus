@@ -1,10 +1,9 @@
 #!/bin/sh
-# The owner's command. It never starts the service and leaves no files behind,
-# not even when it crashes.
+# The owner's command. It never starts the service and leaves no files behind. env.sh
+# makes sure of that for a crash.
 set -e
 umask 022
 self=$(readlink -f "$0")
-export ERL_CRASH_DUMP_BYTES=0
 # Ctrl-C ends the command instead of opening Erlang's menu.
 export ERL_FLAGS="${ERL_FLAGS:+$ERL_FLAGS }+Bd"
 omacusd=$(dirname "$self")/omacusd

@@ -30,6 +30,8 @@ jobs:
         with:
           otp-version: '28.5.0.10'
           elixir-version: '1.19.7'
+      # The library that comes with Teals is checked against the checksums in its package.
+      - run: mix deps.get --check-locked
       - run: mix format --check-formatted
       - run: MIX_ENV=test mix do compile --warnings-as-errors + test --warnings-as-errors
       - run: MIX_ENV=prod mix release
@@ -37,6 +39,8 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Check separate service, owner and other accounts
         run: test/accounts.sh
+      - name: Check who can read the installation key and what damage does to it
+        run: test/key.sh
       - name: Check that the setup check changes nothing
         run: test/setup.sh
       - name: Check that plans change nothing and stale ones are refused

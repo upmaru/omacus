@@ -3,7 +3,7 @@
 `omacus setup apply` makes the changes of a [plan](setup-plan.md), after the owner has approved exactly that plan. `omacus setup undo` removes what an interrupted setup created. **There is no omacus package yet, so nobody can use either outside of tests.**
 
 ```sh
-sudo omacus setup plan --target exos-example-1 --owner example --json > plan.json
+sudo omacus setup plan --target exos-example-1 --domain example.internal --owner example --json > plan.json
 sudo omacus setup apply plan.json
 sudo omacus setup undo
 ```
@@ -37,6 +37,8 @@ Setup makes only what the plan lists, in this order: its record, the account wit
 - **Nothing changed meanwhile.** Before each step and at the end, setup looks at everything in the plan again, and at everything it has made so far. Any change that is not its own ends it.
 - **Nothing is replaced.** Each file, directory and link is made under a temporary name, `.omacus-…`, next to its place. It gets its real name in a way that Linux refuses if the name is taken, even by a link to nowhere.
 - **Everything is recorded first.** `/var/lib/omacus-setup.json` lists what setup is about to make, and what identifies it, before it gets its real name. Only root can write the record, and it is on the disk before setup goes on. It stays after setup, as the list of what Omacus owns.
+
+Only once the record says that setup finished does the service make its [installation key](installation-key.md). So there is never a key to undo.
 
 The account's comment names the setup that created it, for the same reason. The system's account tools keep their usual backup copies, such as `/etc/passwd-`.
 
@@ -80,7 +82,7 @@ End that program, or restart the computer, and try again.
 | --- | --- |
 | `mise run check` | That none of this code can change the computer the tests run on |
 | `MIX_ENV=prod mix release`, then `test/apply.sh` | The release on invented hosts. It fails and is killed at every point between two changes, also while undoing, and everything on the computer is compared before and after. Other cases change or take each resource in between, replace system programs with ones that fail, and end setup with Ctrl-C and other signals. An invented Incus writes down every request, to show that a no leaves it alone |
-| `test/systemd.sh`, only on a disposable CI runner | The unit under the runner's own systemd: the service's account and rights, what it can see and write, a crash, restart, stop, and undoing a service that runs or cannot start |
+| `test/systemd.sh`, only on a disposable CI runner | The unit under the runner's own systemd: the service's account and rights, what it can see and write, its key, a crash, restart, stop, and undoing a service that runs or cannot start |
 
 `test/apply.sh` runs in private namespaces with their own accounts, files and processes. It uses the system's real account tools, but **a stand-in for systemd**. It needs what [`test/accounts.sh`](status.md#checks) needs.
 

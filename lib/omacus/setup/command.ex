@@ -33,7 +33,8 @@ defmodule Omacus.Setup.Command do
   end
 
   def run(["plan" | args], opts) do
-    options = [json: :boolean, router: :string, target: :string, owner: :string]
+    options =
+      [json: :boolean, router: :string, target: :string, domain: :string, owner: :string]
 
     case OptionParser.parse(args, strict: options) do
       {given, [], []} -> with_router(given, &plan(&1, given, opts))
@@ -61,8 +62,10 @@ defmodule Omacus.Setup.Command do
 
   defp plan(router, given, opts) do
     with {:ok, owner} <- owner(given[:owner], opts),
-         :ok <- Plan.valid(given[:target], owner, router) do
-      case Plan.make(%{target: given[:target], owner: owner, router: router}, opts) do
+         :ok <- Plan.valid(given[:target], given[:domain], owner, router) do
+      input = %{target: given[:target], domain: given[:domain], owner: owner, router: router}
+
+      case Plan.make(input, opts) do
         {:ok, plan} ->
           {code, _} = @results[plan.result]
           {code, if(given[:json], do: JSON.encode!(plan) <> "\n", else: show(plan)), ""}
@@ -106,7 +109,8 @@ defmodule Omacus.Setup.Command do
         :ok ->
           {0,
            "Omacus is set up, and its service runs. To see its status, use omacus status as " <>
-             "#{plan.owner.name}.\nExOS does not trust it yet. That is a separate step.\n", ""}
+             "#{plan.owner.name}.\nExOS does not trust it yet. omacus key shows what whoever runs " <>
+             "ExOS needs for that.\n", ""}
 
         {:error, reason, undone} ->
           {code, out, err} = undone(undone)
@@ -277,6 +281,7 @@ defmodule Omacus.Setup.Command do
     Setup plan #{Plan.short(plan)}. Nothing has been changed.
 
     Target  #{plan.target}
+    Domain  #{plan.domain}
     Owner   #{plan.owner.name}, account #{plan.owner.uid}
     Router  #{plan.router.socket}, account #{plan.router.uid}
     Build   Omacus #{plan.build.version} for #{plan.build.machine}

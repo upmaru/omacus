@@ -70,12 +70,12 @@ expect() { # name, exit code, text, command...
   out=$("${@:4}" 2>&1) || code=$?
   [ "$code" = "$2" ] || fail "$1: exit $code, $out"
   [[ "$out" == *"$3"* ]] || fail "$1: no \"$3\" in $out"
-  [[ "$out" != *"NOT ON THE DISK"* ]] || fail "$1: $out"
+  [[ "$out" != *"NOT ON THE DISK"* && "$out" != *"ROOT LOADED TEALS"* ]] || fail "$1: $out"
 }
 gone="Everything that setup created is gone again."
 undo() { expect "$1" 0 "$gone" "$command" setup undo; same "$1"; }
 
-"$command" setup plan --target exos-example-1 --owner example --json >$plan
+"$command" setup plan --target exos-example-1 --domain example.internal --owner example --json >$plan
 before=$(state)
 paths=(/etc/omacus /etc/omacus/service.json /var/lib/omacus /etc/systemd/system/omacus.service
   /etc/systemd/system/multi-user.target.wants/omacus.service)
@@ -461,7 +461,7 @@ refused "nothing to undo" 0 "nothing to undo" "$command" setup undo
 
 mv /var/lib/pacman/local/omacus-0.1.0_dev-1 /var/lib/pacman
 expect "without the package" 12 "package omacus" "$command" setup apply $plan
-expect "without the package" 10 "the omacus package is not installed" "$command" setup plan --target exos-example-1 --owner example
+expect "without the package" 10 "the omacus package is not installed" "$command" setup plan --target exos-example-1 --domain example.internal --owner example
 mv /var/lib/pacman/omacus-0.1.0_dev-1 /var/lib/pacman/local
 same "without the package"
 mkdir /run/systemd/system/omacus.service.d
@@ -480,6 +480,8 @@ same "two at once"
 pass "only one setup runs at a time"
 
 expect "a setup" 0 "Omacus is set up, and its service runs" answer "apply $id\n" -- "$command" setup apply $plan
+for _ in $(seq 100); do [ -e /run/omacus/installation-key.json ] && break; sleep 0.1; done
+expect "the key" 0 '"domain":"example.internal"' as 998 "$command" key --json
 owner=$(grep '^omacus:' /etc/passwd | cut -d: -f3)
 [ "$owner" -gt 0 ] && [ "$owner" -lt 1000 ] || fail "account $owner"
 grep -Eqx "omacus:x:$owner:$owner:Omacus setup [0-9a-f]{32}:/:/usr/bin/nologin" /etc/passwd || fail "$(cat /etc/passwd)"
@@ -500,8 +502,8 @@ assert len(files) == 2 and all(open(name).read() == text for name, text in files
 record = json.load(open("/var/lib/omacus-setup.json"))
 assert record["state"] == "complete" and record["plan"] == plan["id"]
 PY
-# Apart from what the plan lists, everything is as it was.
-after=$(state | grep -v '^/etc/omacus\|/omacus.service \|^/var/lib/omacus\(-setup.json\)\? \|^/run/omacus\|^/run/invented-systemd\(.session\)\? \|^omacus:\|^[0-9]')
+# Apart from what the plan lists, and the key that the service makes, everything is as it was.
+after=$(state | grep -v '^/etc/omacus\|/omacus.service \|^/var/lib/omacus\(-setup.json\)\? \|^/var/lib/omacus/installation-key\|^/run/omacus\|^/run/invented-systemd\(.session\)\? \|^omacus:\|^[0-9]')
 [ "$after" = "$before" ] || { diff <(echo "$before") <(echo "$after") >&2 || true; fail "a setup changed something else"; }
 pass "makes exactly what the plan lists"
 
@@ -511,7 +513,7 @@ pass "the service answers its owner and nobody else"
 
 before=$(state)
 expect "a second setup" 12 "no longer holds" "$command" setup apply $plan
-expect "a second plan" 10 "Omacus was set up already" "$command" setup plan --target exos-example-1 --owner example
+expect "a second plan" 10 "Omacus was set up already" "$command" setup plan --target exos-example-1 --domain example.internal --owner example
 expect "undoing a finished setup" 17 "Setup finished" "$command" setup undo
 same "a finished setup"
 pass "a finished setup is neither repeated nor undone"

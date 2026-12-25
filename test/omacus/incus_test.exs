@@ -90,7 +90,13 @@ defmodule Omacus.IncusTest do
   end
 
   test "a plan shows the answer, and its ID covers it" do
-    input = %{target: "exos-example-1", owner: "example", router: Host.router()}
+    input = %{
+      target: "exos-example-1",
+      domain: "example.internal",
+      owner: "example",
+      router: Host.router()
+    }
+
     observe = fn router, paths -> {Map.put(host(), :router, router), details(paths)} end
     {:ok, plan} = Plan.make(input, observe: observe)
     assert plan.incus == %{asked: false}

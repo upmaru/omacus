@@ -10,7 +10,7 @@ set -euo pipefail
 
 command=/opt/omacusd/bin/omacus
 wants=/etc/systemd/system/multi-user.target.wants
-make=("$command" setup plan --target exos-example-1 --owner example)
+make=("$command" setup plan --target exos-example-1 --domain example.internal --owner example)
 review=("$command" setup review /tmp/plan.json)
 
 has() { [[ "$out" == *"$2"* ]] || fail "$1: no \"$2\" in $out"; }
@@ -27,9 +27,9 @@ listen 0 /var/lib/incus/unix.socket
 chmod 660 /var/lib/incus/unix.socket
 router 103
 
-unchanged "as the owner" 11 as 1000 "$command" setup plan --target exos-example-1
+unchanged "as the owner" 11 as 1000 "$command" setup plan --target exos-example-1 --domain example.internal
 has "as the owner" "NOT KNOWN, so this plan cannot be approved"
-unchanged "as the owner" 11 as 1000 "$command" setup plan --target exos-example-1 --json
+unchanged "as the owner" 11 as 1000 "$command" setup plan --target exos-example-1 --domain example.internal --json
 echo "$out" >/tmp/plan.json
 unchanged "as the owner" 11 as 1000 "${review[@]}"
 pass "an ordinary account sees what is unknown and cannot approve"

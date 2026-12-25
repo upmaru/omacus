@@ -19,7 +19,14 @@ defmodule Omacus.ServiceTest do
     }
 
     health = context.health
-    defaults = [directory: context.directory, check: fn -> Agent.get(health, & &1) end]
+
+    defaults = [
+      directory: context.directory,
+      # No setup, so no key either.
+      record: Path.join(context.directory, "none"),
+      check: fn -> Agent.get(health, & &1) end
+    ]
+
     children = Omacus.Application.children(config, Keyword.merge(defaults, opts))
 
     start_supervised!(%{

@@ -78,5 +78,6 @@ for call <- [
 :erlang.trace(self(), false, [:call])
 send(watcher, :done)
 receive do: (:watched -> :ok)
+if File.read!("/proc/self/maps") =~ "teals", do: IO.puts("ROOT LOADED TEALS")
 IO.write(out <> err)
 System.halt(code)

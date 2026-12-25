@@ -15,7 +15,7 @@ defmodule Omacus.PlanTest do
   end
 
   defp plan(observe, args \\ ["--owner", "example"]) do
-    args = ["setup", "plan", "--json", "--target", "exos-example-1"] ++ args
+    args = ~w(setup plan --json --target exos-example-1 --domain example.internal) ++ args
     {code, out, err} = CLI.run(args, observe: observe)
     {code, if(out != "", do: JSON.decode!(out)), err}
   end
@@ -67,12 +67,14 @@ defmodule Omacus.PlanTest do
     assert {:ok, config} = file["content"] |> JSON.decode!() |> Config.build(960)
     assert config.owner_uid == 1000
     assert config.target == "exos-example-1"
+    assert config.domain == "example.internal"
     assert config.router == %{socket: @socket, uid: 950}
 
     unit = resource(plan, "file", "/etc/systemd/system/" <> Install.unit())["content"]
     assert unit =~ "User=#{Install.account()}\n"
     assert "/run/" <> name = Install.runtime()
     assert unit =~ "RuntimeDirectory=#{name}\n"
+    assert unit =~ "\nLimitCORE=0\n"
     assert unit =~ "ExecStart=#{Install.program()}/bin/omacusd start\n"
     refute unit =~ "SupplementaryGroups"
   end
@@ -228,7 +230,7 @@ defmodule Omacus.PlanTest do
     assert {10, %{"problems" => [_]}, ""} = plan(computer(%{packages: packages.(version)}))
   end
 
-  test "needs an owner who is a person, a target and a router" do
+  test "needs an owner who is a person, a target, its domain and a router" do
     observe = computer()
     assert {0, %{"owner" => %{"name" => "example"}}, ""} = plan_as(observe, 1000)
     assert {2, nil, "--owner needs" <> _} = plan_as(observe, 0)
@@ -242,11 +244,16 @@ defmodule Omacus.PlanTest do
     assert {2, "", "The target" <> _} =
              CLI.run(~w(setup plan --owner example --target a/b), observe: observe)
 
+    for domain <- [[], ["--domain", "Example.internal"], ["--domain", "example..internal"]] do
+      args = ~w(setup plan --owner example --target exos-example-1) ++ domain
+      assert {2, "", "--domain needs" <> _} = CLI.run(args, observe: observe)
+    end
+
     assert {2, "", "Usage" <> _} = CLI.run(~w(setup apply), observe: observe)
   end
 
   defp plan_as(observe, uid) do
-    args = ~w(setup plan --json --target exos-example-1)
+    args = ~w(setup plan --json --target exos-example-1 --domain example.internal)
     {code, out, err} = CLI.run(args, observe: observe, own_uid: uid)
     {code, if(out != "", do: JSON.decode!(out)), err}
   end
@@ -371,6 +378,7 @@ defmodule Omacus.PlanTest do
 
     for edited <- [
           %{plan | "target" => "exos-example-2"},
+          %{plan | "domain" => "other.internal"},
           %{plan | "id" => "0000000000000000"},
           %{plan | "trust" => []},
           %{plan | "resources" => tl(plan["resources"])},
@@ -390,7 +398,8 @@ defmodule Omacus.PlanTest do
           [],
           Map.delete(plan, "id"),
           %{plan | "resources" => [1]},
-          %{plan | "owner" => nil}
+          %{plan | "owner" => nil},
+          Map.delete(plan, "domain")
         ],
         do: assert({14, "", _} = review(broken, computer()))
 

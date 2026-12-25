@@ -20,7 +20,7 @@ Task 1.4 is described in [docs/installation-key.md](../../../docs/installation-k
 
 Task 1.6: each CI run builds the service and the command on x86-64 and on ARM64 from the same commit, and runs the automated tests on both. `test/architecture.sh` checks that everything in a release is for the architecture it names, and that a build for the other one is [refused](../../../docs/setup-check.md#the-wrong-build) before anything changes. The other build in that test is a changed copy of the right one. [CI run 51774404575](https://github.com/upmaru/omacus/actions/runs/51774404575) passes on both. Choosing the matching build and releasing both together is still open, because it needs published packages from task 1.5.
 
-Task 1.5 is described in [docs/packages.md](../../../docs/packages.md). The definitions of both packages, the check before packaging and their tests are done with an invented desktop. **The names, the common version, `omacus-owner` and a separate package for shell integration are proposed, not decided.** Still open are:
+Task 1.5 is described in [docs/packages.md](../../../docs/packages.md). The definitions of both packages, the check before packaging and their tests are done with an invented desktop. [CI run 51824285445](https://github.com/upmaru/omacus/actions/runs/51824285445) passes on x86-64 and ARM64. **The names, the common version, `omacus-owner` and a separate package for shell integration are proposed, not decided.** Still open are:
 
 - The first reviewed desktop build. There is no pin yet, and without one no desktop package can be built.
 - A desktop for ARM64 Linux. There is no build of it, so ARM64 has only the package of the service.

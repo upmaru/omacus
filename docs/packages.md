@@ -88,7 +88,11 @@ At the end, both finished packages are read again and compared with what went in
 | `test/packages.sh` | Installing and removing with pacman in a private directory: files, owners and modes, a plan that recognizes the package, a running service while the desktop is removed, kept data, and incompatible pairs |
 | `test/dependencies.sh` | That the service brings no graphics library or desktop through any dependency, with the real package lists of Arch for x86-64 |
 
-In `test/packages.sh`, empty packages stand in for those of the distribution.
+In `test/packages.sh`, empty packages stand in for those of the distribution. The tests with the invented desktop run on x86-64 only.
+
+[CI run 51824285445](https://github.com/upmaru/omacus/actions/runs/51824285445) passes on both architectures. The service needs the same libraries on each. [Arch Linux ARM](https://archlinuxarm.org/packages) lists packages with the same names that provide them, which was looked up by hand on 26 December 2026. Its dependencies behind those are not checked.
+
+A release needs the OpenSSL that it was built with. The ones from the Ubuntu runners need version 3, which Arch has in the package `openssl-3`.
 
 ## Proposed, not decided
 
@@ -100,6 +104,6 @@ In `test/packages.sh`, empty packages stand in for those of the distribution.
 
 - The first reviewed desktop build and its pin.
 - A desktop for ARM64 Linux.
-- Installing, upgrading and rolling back on Omarchy, on both architectures. The names of the dependencies on ARM64 are not confirmed either.
+- Installing, upgrading and rolling back on Omarchy, on both architectures.
 - **Licenses.** Omacus and the desktop app have none yet, so neither package names one. The texts for what is built into them are missing too: Erlang, Elixir and Teals in the service, and the Rust libraries in the desktop.
 - pacman counts `0.1.0_dev` as newer than `0.1.0`. A development version must never be published.

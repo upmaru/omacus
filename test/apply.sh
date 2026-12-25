@@ -114,9 +114,11 @@ if [ "$PART" = changed ]; then
   kept() { # name, change, what is named, undo of the change, everything that is left
     expect "$1" 16 "$3" setup "$1" done "$2" "${last[@]}" fail -- setup apply $plan
     expect "$1, a second undo" 16 "$3" "$command" setup undo
-    local left
+    local left wanted
+    # In the order of the current language, like what it is compared with.
+    wanted=$(printf '%s\n' $5 /var/lib/omacus-setup.json | sort | tr '\n' ' ')
     left=$(comm -13 <(sort <<<"$before") <(state | sort) | sed '/invented-systemd/d; s/[: ].*//' | sort -u | tr '\n' ' ')
-    [ "$left" = "$5 /var/lib/omacus-setup.json " ] || fail "$1, $2: left $left"
+    [ "$left" = "$wanted" ] || fail "$1, $2: left $left"
     bash -ec "$4"
     undo "$1"
     pass "left and named: $1, $2"
